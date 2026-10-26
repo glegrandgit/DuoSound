@@ -2,14 +2,15 @@
 
 | Contrôle | Preuve / résultat |
 |---|---|
-| Cœur portable .NET 10 / macOS ARM64 | PASS : 19 tests, 0 échec, 0 ignoré, 2 min 46 s |
+| Cœur portable .NET 10 / macOS ARM64 | PASS : 19 tests audio (2 min 46 s) + 4 tests de cycle de vie |
+| Suite complète sur Windows Server 2025 x64, runner GitHub | PASS : 23 tests, 0 échec, 0 ignoré, 29 s (exécution 40309952507) |
 | Dérive synthétique | PASS : 4 simulations de 2 h, ±250 / ±1000 ppm |
 | Bornes mémoire, sous-alimentation, gains, stéréo | PASS : tests du cœur |
 | Routage dangereux rejeté | PASS : 5 cas + route valide |
 | Préférences, JSON corrompu, ID réapparié ambigu | PASS : tests du cœur |
-| Compilation WPF Windows | PENDING : voir rapport final / CI |
-| Installation, démarrage WPF et désinstallation x64 | PENDING : CI |
-| Structure PE ARM64 | PENDING : CI |
+| Compilation WPF Windows | PASS : compilation Windows native, exécution 40309952507 |
+| Installation, démarrage WPF et désinstallation x64 | PASS : exécution 40309952507 |
+| Structure PE ARM64 | PASS : exécution 40309952507 |
 | Exécution native ARM64 | NOT TESTED |
 | Deux endpoints réels, 44,1 / 48 kHz | NOT TESTED |
 | Bluetooth Classic, deux marques, Surface | NOT TESTED |
@@ -41,3 +42,10 @@ l’application, fermeture masquée et Quitter, installation/désinstallation sa
 relance et préférences. Contrôler l’absence d’audio après arrêt et de processus
 résiduel après Quitter. Consigner chaque échec, sans assimiler ce protocole à un test
 réalisé. Aucune case NOT TESTED ne devient PASS sans preuve.
+
+Preuve : https://github.com/mrlegrandg-debug/DuoSound/actions/runs/40309952507
+
+Le runner est Windows Server 2025 x64 avec outils de développement présents.
+Ce contrôle ne remplace pas une installation sur Windows 11 en compte standard.
+Les vérifications additionnelles et le fichier livré sont identifiés par le
+reçu final SHA256 et le rapport de livraison accompagnant l’installateur.

@@ -59,6 +59,7 @@ public partial class MainWindow : Window
             First.SelectedItem=list.FirstOrDefault(x=>x.Id==RouteRules.Resolve(first,active)?.Id);
             Second.SelectedItem=list.FirstOrDefault(x=>x.Id==RouteRules.Resolve(second,active)?.Id);
             Source.SelectedItem=list.FirstOrDefault(x=>x.Id==(RouteRules.Resolve(source,active)?.Id??catalog.DefaultId()));
+            if(source?.Id!=Selected(Source)?.Id) SilentSource.IsChecked=false;
             if(!session.Running) FirstState.Text=SecondState.Text="Disponibilité Windows seulement · vérifiée au démarrage.";
             if(!session.Running && !preserveStatus) Status.Text="Choisissez deux casques et confirmez la source du son.";
         }
@@ -133,7 +134,7 @@ public partial class MainWindow : Window
         First.IsEnabled=Second.IsEnabled=Source.IsEnabled=SilentSource.IsEnabled=Delay.IsEnabled=!session.Running;
         if(tray?.ContextMenuStrip is { } menu) {menu.Items[1].Text=session.Running?"Arrêter le partage":"Écouter ensemble";menu.Items[1].Enabled=Share.IsEnabled;}
     }
-    private void SelectionChanged(object sender,SelectionChangedEventArgs e) {if(!loaded||refreshing)return;Save();UpdateControls();}
+    private void SelectionChanged(object sender,SelectionChangedEventArgs e) {if(!loaded||refreshing)return;if(ReferenceEquals(sender,Source))SilentSource.IsChecked=false;Save();UpdateControls();}
     private void RouteChecked(object sender,RoutedEventArgs e) {if(loaded)UpdateControls();}
     private void LevelsChanged(object sender,RoutedPropertyChangedEventArgs<double> e)
     {

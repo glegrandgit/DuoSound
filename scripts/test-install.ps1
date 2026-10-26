@@ -5,6 +5,15 @@ $log = Join-Path $PWD 'artifacts/install.log'
 $setup = Start-Process -FilePath 'artifacts/installer/DuoSound-Setup.exe' -ArgumentList @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',"/DIR=`"$target`"", "/LOG=`"$log`"") -PassThru -Wait
 if ($setup.ExitCode -ne 0) { throw "Installation failed: $($setup.ExitCode)" }
 if (!(Test-Path "$target/DuoSound.exe")) { throw 'Installed executable missing' }
+foreach($file in @('coreclr.dll','hostfxr.dll','hostpolicy.dll','PresentationFramework.dll')) {
+    if (!(Test-Path "$target/$file")) { throw "Self-contained dependency missing: $file" }
+}
+$config = Get-Content "$target/DuoSound.runtimeconfig.json" -Raw | ConvertFrom-Json
+if ($config.runtimeOptions.framework -or $config.runtimeOptions.frameworks) { throw 'External framework dependency detected' }
+if (!$config.runtimeOptions.includedFrameworks) { throw 'Self-contained runtime declaration missing' }
+$shortcut=Join-Path ([Environment]::GetFolderPath('Programs')) 'DuoSound/DuoSound.lnk'
+if (!(Test-Path $shortcut)) { throw 'Start Menu shortcut missing' }
+
 $app = Start-Process -FilePath "$target/DuoSound.exe" -ArgumentList "--smoke-test `"$PWD/artifacts/screenshots`"" -PassThru
 if (!$app.WaitForExit(30000)) { $app.Kill(); throw 'WPF smoke test timed out' }
 if ($app.ExitCode -ne 0) { throw "WPF smoke test failed: $($app.ExitCode)" }
@@ -18,4 +27,4 @@ $uninstall = Start-Process -FilePath "$target/unins000.exe" -ArgumentList '/VERY
 if ($uninstall.ExitCode -ne 0) { throw 'Uninstall failed' }
 Start-Sleep -Seconds 3
 if (Test-Path "$target/DuoSound.exe") { throw 'Executable remained after uninstall' }
-@{install='PASS'; wpfStartup='PASS'; uninstall='PASS'; peArchitectures='PASS'; bluetooth='NOT TESTED'; arm64Runtime='NOT TESTED'} | ConvertTo-Json | Set-Content artifacts/installer/verification.json
+@{install='PASS'; wpfStartup='PASS'; uninstall='PASS'; peArchitectures='PASS'; bundledRuntime='PASS'; startMenuShortcut='PASS'; bluetooth='NOT TESTED'; arm64Runtime='NOT TESTED'} | ConvertTo-Json | Set-Content artifacts/installer/verification.json
