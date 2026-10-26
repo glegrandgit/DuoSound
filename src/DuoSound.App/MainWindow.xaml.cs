@@ -196,8 +196,9 @@ public partial class MainWindow : Window
         Directory.CreateDirectory(folder);
         foreach(bool dark in new[]{false,true}) {
             ApplyTheme(dark);UpdateLayout();
-            var bitmap=new System.Windows.Media.Imaging.RenderTargetBitmap((int)ActualWidth,(int)ActualHeight,96,96,PixelFormats.Pbgra32);
-            bitmap.Render(this);
+            var root=(FrameworkElement)Content;
+            var bitmap=new System.Windows.Media.Imaging.RenderTargetBitmap((int)root.ActualWidth,(int)root.ActualHeight,96,96,PixelFormats.Pbgra32);
+            bitmap.Render(root);
             var encoder=new System.Windows.Media.Imaging.PngBitmapEncoder();
             encoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(bitmap));
             using var file=File.Create(Path.Combine(folder,dark?"DuoSound-dark.png":"DuoSound-light.png"));encoder.Save(file);
