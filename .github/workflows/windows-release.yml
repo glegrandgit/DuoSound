@@ -28,7 +28,7 @@ jobs:
             choco install innosetup --version=6.7.1 --no-progress -y
             if ($LASTEXITCODE -ne 0) { throw 'Inno Setup installation failed' }
           }
-          & $iscc /?
+          Write-Output (Get-Item $iscc).VersionInfo.FileVersion
       - name: Tests, native Windows build, self-contained x64 and ARM64, installer
         run: ./scripts/build.ps1
       - name: Install, open WPF, verify PE, uninstall
