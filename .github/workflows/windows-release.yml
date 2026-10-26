@@ -1,0 +1,47 @@
+name: Windows installer
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: duosound-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  build-test-package:
+    runs-on: windows-2025
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Install Inno Setup
+        run: choco install innosetup --version=6.4.3 --no-progress -y
+      - name: Tests, native Windows build, self-contained x64 and ARM64, installer
+        run: ./scripts/build.ps1
+      - name: Install, open WPF, verify PE, uninstall
+        run: ./scripts/test-install.ps1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DuoSound-Windows-Installer
+          path: artifacts/installer/*
+          if-no-files-found: error
+          retention-days: 30
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DuoSound-Portable
+          path: artifacts/DuoSound-Portable-*.zip
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: DuoSound-Validation
+          path: |
+            artifacts/test-results/*
+            artifacts/install.log
+          if-no-files-found: warn

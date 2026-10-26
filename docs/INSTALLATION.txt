@@ -1,0 +1,19 @@
+DuoSound 0.1.0 — version à valider sur votre matériel
+
+Aucun compte, pilote ou logiciel de développement à installer.
+L’installateur contient les versions x64 et ARM64 et choisit automatiquement.
+Installation pour votre compte Windows, sans élévation administrateur.
+
+Limite importante : cette version nécessite trois sorties audio actives :
+une source et deux casques distincts. La source doit être silencieuse
+matériellement, par exemple un écran dont les haut-parleurs sont coupés.
+Un Surface seul avec seulement ses haut-parleurs et deux casques ne constitue
+pas une configuration validée ni une expérience garantie sans son extérieur.
+N’utilisez pas la sourdine Windows pour rendre la source silencieuse.
+
+Les contenus protégés et les applications en mode exclusif peuvent être absents.
+La latence acoustique Bluetooth n’est pas mesurable par l’application.
+Aucun test physique avec deux casques n’a encore été effectué.
+
+L’installateur n’est pas signé. Windows SmartScreen peut afficher un avertissement.
+Ne désactivez pas les protections de Windows. Vérifiez la provenance du fichier.

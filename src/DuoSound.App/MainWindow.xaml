@@ -1,0 +1,55 @@
+<Window x:Class="DuoSound.Desktop.MainWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="DuoSound" Width="620" Height="850" MinWidth="480" MinHeight="600" Background="{DynamicResource Background}" Foreground="{DynamicResource Ink}" FontFamily="Segoe UI Variable, Segoe UI" FontSize="15" WindowStartupLocation="CenterScreen" Icon="Assets/DuoSound.ico">
+ <Window.Resources>
+  <SolidColorBrush x:Key="Background" Color="#F4F6F8"/><SolidColorBrush x:Key="Surface" Color="White"/><SolidColorBrush x:Key="Ink" Color="#162B32"/><SolidColorBrush x:Key="Muted" Color="#4D6169"/><SolidColorBrush x:Key="Line" Color="#C3CED2"/>
+  <Style TargetType="TextBlock"><Setter Property="TextWrapping" Value="Wrap"/></Style>
+  <Style TargetType="Button"><Setter Property="Padding" Value="16,10"/><Setter Property="Margin" Value="0,0,8,0"/><Setter Property="MinHeight" Value="42"/><Setter Property="Background" Value="{DynamicResource Surface}"/><Setter Property="Foreground" Value="{DynamicResource Ink}"/><Setter Property="BorderBrush" Value="{DynamicResource Line}"/></Style>
+  <Style TargetType="ComboBox"><Setter Property="MinHeight" Value="42"/><Setter Property="Margin" Value="0,8,0,4"/><Setter Property="Padding" Value="8"/><Setter Property="Foreground" Value="#162B32"/><Setter Property="AutomationProperties.Name" Value="Sortie audio"/></Style>
+  <Style TargetType="Slider"><Setter Property="Minimum" Value="0"/><Setter Property="Maximum" Value="100"/><Setter Property="TickFrequency" Value="5"/><Setter Property="IsMoveToPointEnabled" Value="True"/><Setter Property="Margin" Value="0,12,0,4"/></Style>
+  <Style x:Key="Panel" TargetType="Border"><Setter Property="Background" Value="{DynamicResource Surface}"/><Setter Property="Padding" Value="20"/><Setter Property="CornerRadius" Value="12"/><Setter Property="Margin" Value="0,0,0,12"/></Style>
+ </Window.Resources>
+ <ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel Margin="28">
+  <TextBlock Text="DuoSound" FontSize="34" FontWeight="SemiBold"/>
+  <TextBlock Text="Un ordinateur. Deux casques. Le même son." Foreground="{DynamicResource Muted}" Margin="0,4,0,24"/>
+  <Border x:Name="Welcome" Style="{StaticResource Panel}"><StackPanel>
+   <TextBlock Text="Votre première écoute" FontSize="19" FontWeight="SemiBold"/>
+   <TextBlock Margin="0,8,0,12" Text="1. Connectez vos deux casques dans Windows.&#10;2. Choisissez les casques et configurez la source ci-dessous.&#10;3. Lancez votre film, puis cliquez sur Écouter ensemble."/>
+   <WrapPanel><Button Content="Connecter mes casques" Click="BluetoothClick"/><Button Content="J’ai compris" Click="DismissClick"/></WrapPanel>
+  </StackPanel></Border>
+  <Border Style="{StaticResource Panel}"><StackPanel>
+   <Label Content="Premier casque" Target="{Binding ElementName=First}" FontWeight="SemiBold" Padding="0"/>
+   <ComboBox x:Name="First" DisplayMemberPath="Display" SelectionChanged="SelectionChanged" AutomationProperties.Name="Premier casque"/>
+   <TextBlock x:Name="FirstState" Text="Choisissez une sortie audio." FontSize="12" Foreground="{DynamicResource Muted}"/>
+   <DockPanel Margin="0,12,0,0"><TextBlock Text="Volume"/><TextBlock x:Name="FirstPercent" Text="35 %" HorizontalAlignment="Right"/></DockPanel>
+   <Slider x:Name="FirstVolume" Value="35" ValueChanged="LevelsChanged" AutomationProperties.Name="Volume du premier casque"/>
+  </StackPanel></Border>
+  <Border Style="{StaticResource Panel}"><StackPanel>
+   <Label Content="Deuxième casque" Target="{Binding ElementName=Second}" FontWeight="SemiBold" Padding="0"/>
+   <ComboBox x:Name="Second" DisplayMemberPath="Display" SelectionChanged="SelectionChanged" AutomationProperties.Name="Deuxième casque"/>
+   <TextBlock x:Name="SecondState" Text="Choisissez une sortie audio." FontSize="12" Foreground="{DynamicResource Muted}"/>
+   <DockPanel Margin="0,12,0,0"><TextBlock Text="Volume"/><TextBlock x:Name="SecondPercent" Text="35 %" HorizontalAlignment="Right"/></DockPanel>
+   <Slider x:Name="SecondVolume" Value="35" ValueChanged="LevelsChanged" AutomationProperties.Name="Volume du deuxième casque"/>
+  </StackPanel></Border>
+  <TextBlock x:Name="Status" Text="Connectez deux casques pour commencer." Margin="0,4,0,12" AutomationProperties.LiveSetting="Polite"/>
+  <Button x:Name="Share" Content="Écouter ensemble" Click="ShareClick" Background="#096C65" Foreground="White" FontSize="17" FontWeight="SemiBold" MinHeight="52" Margin="0,0,0,20"/>
+  <Expander Header="Source du son · configuration nécessaire" IsExpanded="True" Margin="0,0,0,20"><StackPanel Margin="0,12,0,0">
+   <TextBlock Text="Cette version nécessite une troisième sortie, différente des deux casques. Faites jouer votre film sur cette source dans Windows. Pour éviter le son des haut-parleurs, utilisez une sortie rendue silencieuse matériellement (par exemple un écran dont les haut-parleurs sont coupés)."/>
+   <ComboBox x:Name="Source" DisplayMemberPath="Display" SelectionChanged="SelectionChanged" AutomationProperties.Name="Source du son"/>
+   <CheckBox x:Name="SilentSource" Margin="0,8" Checked="RouteChecked" Unchecked="RouteChecked"><TextBlock Text="Le film joue sur cette source, silencieuse matériellement."/></CheckBox>
+   <TextBlock Text="Ne coupez pas cette source avec le volume Windows : la capture peut devenir silencieuse. Aucun réglage système n’est modifié par DuoSound." FontSize="12" Foreground="{DynamicResource Muted}"/>
+   <Button Content="Ouvrir les paramètres audio" Click="SoundClick" HorizontalAlignment="Left" Margin="0,12,0,0"/>
+  </StackPanel></Expander>
+  <Expander Header="Ajuster la synchronisation" Margin="0,0,0,20"><StackPanel Margin="0,12,0,0">
+   <TextBlock Text="Avant de démarrer, décalez légèrement un casque si vous entendez un écho entre les deux. Le délai Bluetooth réel n’est pas mesurable par DuoSound."/>
+   <Slider x:Name="Delay" Minimum="-400" Maximum="400" TickFrequency="10" IsSnapToTickEnabled="True" ValueChanged="LevelsChanged" AutomationProperties.Name="Décalage entre les casques en millisecondes"/>
+   <TextBlock x:Name="DelayText" Text="Aucun décalage ajouté"/><Button Content="Réinitialiser" HorizontalAlignment="Left" Click="ResetDelay" Margin="0,12,0,0"/>
+  </StackPanel></Expander>
+  <WrapPanel Margin="0,0,0,16"><Button x:Name="Refresh" Content="Actualiser" Click="RefreshClick"/><Button Content="Paramètres" Click="SettingsClick"/><Button Content="Quitter" Click="QuitClick"/></WrapPanel>
+  <Border x:Name="SettingsPanel" Style="{StaticResource Panel}" Visibility="Collapsed"><StackPanel>
+   <CheckBox x:Name="DarkTheme" Content="Thème sombre" Checked="ThemeChanged" Unchecked="ThemeChanged" Margin="0,0,0,12"/>
+   <CheckBox x:Name="Startup" Content="Ouvrir DuoSound à la connexion Windows" Checked="StartupChanged" Unchecked="StartupChanged" Margin="0,0,0,12"/>
+   <TextBlock Text="Fermer la fenêtre laisse DuoSound dans la zone de notification. Utilisez Quitter pour l’arrêter complètement. Aucun démarrage automatique du son."/>
+   <TextBlock Text="Version 0.1.0 · locale et sans compte · validation matérielle en attente" FontSize="12" Margin="0,12,0,0"/>
+  </StackPanel></Border>
+  <Expander Header="Détails de diagnostic"><StackPanel Margin="0,12,0,0"><TextBlock Text="Aucun son n’est enregistré. Ces détails restent en mémoire et sont effacés à la fermeture." FontSize="12"/><TextBox x:Name="Details" IsReadOnly="True" TextWrapping="Wrap" MaxHeight="180" VerticalScrollBarVisibility="Auto" Margin="0,8,0,0" AutomationProperties.Name="Détails techniques"/><Button Content="État des tampons" Click="StatsClick" HorizontalAlignment="Left" Margin="0,8,0,0"/></StackPanel></Expander>
+ </StackPanel></ScrollViewer>
+</Window>
