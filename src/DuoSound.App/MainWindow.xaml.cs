@@ -18,7 +18,7 @@ public partial class MainWindow : Window
     private readonly SemaphoreSlim lifecycle = new(1,1);
     private readonly DispatcherTimer refreshTimer = new() { Interval=TimeSpan.FromMilliseconds(350) };
     private Forms.NotifyIcon? tray;
-    private bool loaded, refreshing, exiting, changingTheme;
+    private bool loaded, refreshing, exiting, changingTheme, busy;
     private readonly bool smoke;
     private bool stopOnRefresh;
     public MainWindow(bool smokeTest=false)
@@ -69,7 +69,7 @@ public partial class MainWindow : Window
         if(exiting) return;
         Dispatcher.BeginInvoke(()=> {
             if(exiting)return;
-            if(important && (id=="" || session.ActiveIds.Contains(id))) stopOnRefresh=true;
+            if(important && session.Lifecycle.AffectedBy(id)) stopOnRefresh=true;
             refreshTimer.Stop();refreshTimer.Start();
         });
     }
@@ -88,6 +88,7 @@ public partial class MainWindow : Window
     }
     private async void ShareClick(object sender,RoutedEventArgs e)
     {
+        if(busy || exiting)return;
         if(session.Running) {await StopAsync("Le partage est arrêté.");return;}
         var source=Selected(Source);var first=Selected(First);var second=Selected(Second);
         if(source is null || first is null || second is null)return;
@@ -116,6 +117,8 @@ public partial class MainWindow : Window
     }
     private void SetBusy(bool busy)
     {
+        this.busy=busy;
+        if(tray?.ContextMenuStrip is { } menu) menu.Items[1].Enabled=!busy;
         Share.IsEnabled=!busy;Refresh.IsEnabled=!busy;
         First.IsEnabled=Second.IsEnabled=Source.IsEnabled=SilentSource.IsEnabled=!busy&&!session.Running;
         if(!busy)UpdateControls();
@@ -163,6 +166,7 @@ public partial class MainWindow : Window
         if(!exiting&&!smoke) {e.Cancel=true;Hide();tray?.ShowBalloonTip(2500,"DuoSound reste ouvert","Pour arrêter l’application, choisissez Quitter dans la zone de notification.",Forms.ToolTipIcon.Info);}
         base.OnClosing(e);
     }
+    internal void RequestExit() => QuitClick(this,new RoutedEventArgs());
     private async void QuitClick(object sender,RoutedEventArgs e)
     {
         if(exiting)return;exiting=true;Save();refreshTimer.Stop();SystemEvents.PowerModeChanged-=PowerChanged;

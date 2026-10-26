@@ -37,9 +37,24 @@ Name: "{group}\DuoSound"; Filename: "{app}\DuoSound.exe"
 Name: "{autodesktop}\DuoSound"; Filename: "{app}\DuoSound.exe"; Tasks: desktopicon
 [Run]
 Filename: "{app}\DuoSound.exe"; Description: "Ouvrir DuoSound"; Flags: nowait postinstall skipifsilent
+[UninstallRun]
+Filename: "{app}\DuoSound.exe"; Parameters: "--shutdown"; Flags: runhidden waituntilterminated; RunOnceId: "ShutdownDuoSound"
 [Registry]
 Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueName: "DuoSound"; Flags: uninsdeletevalue
 [UninstallDelete]
 Type: files; Name: "{localappdata}\DuoSound\settings.json"
 Type: files; Name: "{localappdata}\DuoSound\settings.json.tmp"
 Type: dirifempty; Name: "{localappdata}\DuoSound"
+
+[Code]
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  ResultCode: Integer;
+begin
+  Result := '';
+  if FileExists(ExpandConstant('{app}\DuoSound.exe')) then
+  begin
+    Exec(ExpandConstant('{app}\DuoSound.exe'), '--shutdown', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+    Sleep(1500);
+  end;
+end;

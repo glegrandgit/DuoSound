@@ -64,7 +64,7 @@ autonome par architecture, construit Inno Setup et vérifie installation,
 ouverture WPF sans audio et désinstallation sur le runner x64.
 Il vérifie les en-têtes PE des deux exécutables ; cela ne teste pas ARM64.
 
-Sur un poste développeur Windows avec .NET 10 SDK et Inno Setup 6.4.3 :
+Sur un poste développeur Windows avec .NET 10 SDK et Inno Setup 6.7.1 :
 `./scripts/build.ps1` puis `./scripts/test-install.ps1`.
 Sur macOS : `dotnet test tests/DuoSound.Tests -c Release` vérifie uniquement
 le cœur portable. L’interface et Core Audio demandent Windows.

@@ -24,9 +24,10 @@ public sealed class AudioSession : IDisposable
     private readonly List<OutputProvider> providers = new();
     private readonly AdaptiveBuffer[] buffers = {new(),new()};
     private volatile bool stopping = true;
-    public bool Running { get; private set; }
+    public SessionLifecycle Lifecycle { get; } = new();
+    public bool Running => Lifecycle.Phase == SessionPhase.Sharing;
     public event Action<Exception>? Faulted;
-    public string[] ActiveIds { get; private set; } = Array.Empty<string>();
+    public string[] ActiveIds => Lifecycle.ActiveIds;
     public BufferStats[] Statistics => buffers.Select(x=>x.Stats).ToArray();
     public void SetLevels(double first, double second, int delay)
     {
@@ -37,7 +38,7 @@ public sealed class AudioSession : IDisposable
     public void Start(string source, string first, string second, bool silent)
     {
         RouteRules.Validate(source,first,second,silent);
-        Stop(); stopping = false;
+        Stop(); Lifecycle.Begin(source,first,second,silent); stopping = false;
         try
         {
             using var enumerator = new MMDeviceEnumerator();
@@ -62,7 +63,7 @@ public sealed class AudioSession : IDisposable
                 if(!provider.Requested.Wait(TimeSpan.FromSeconds(3)))
                     throw new TimeoutException("La sortie audio ne répond pas.");
             capture.StartRecording();
-            ActiveIds=new[]{source,first,second}; Running=true;
+            Lifecycle.Complete();
         }
         catch { Stop(); throw; }
     }
@@ -80,17 +81,22 @@ public sealed class AudioSession : IDisposable
     }
     public void Stop()
     {
-        stopping=true; Running=false; ActiveIds=Array.Empty<string>();
+        stopping=true; Lifecycle.BeginStop();
+        var errors=new List<Exception>();
+        void Release(Action action) {try {action();} catch(Exception e) {errors.Add(e);}}
         if(capture is not null)
         {
             capture.DataAvailable -= OnData; capture.RecordingStopped -= OnStopped;
-            try { capture.StopRecording(); } finally {capture.Dispose();capture=null;}
+            Release(capture.StopRecording); Release(capture.Dispose); capture=null;
         }
-        foreach(var player in players) {player.PlaybackStopped-=OnStopped;player.Dispose();}
+        foreach(var player in players) {player.PlaybackStopped-=OnStopped;Release(player.Dispose);}
         players.Clear();
-        foreach(var provider in providers) provider.Requested.Dispose(); providers.Clear();
-        foreach(var device in devices) device.Dispose(); devices.Clear();
+        foreach(var provider in providers) Release(provider.Requested.Dispose); providers.Clear();
+        foreach(var device in devices) Release(device.Dispose); devices.Clear();
         foreach(var buffer in buffers) buffer.Clear();
+        Lifecycle.FinishStop(errors.Count>0);
+        if(errors.Count>0) throw new AggregateException("Audio cleanup reported errors",errors);
     }
+
     public void Dispose() => Stop();
 }
