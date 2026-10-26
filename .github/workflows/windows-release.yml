@@ -50,4 +50,5 @@ jobs:
           path: |
             artifacts/test-results/*
             artifacts/install.log
+            artifacts/screenshots/*
           if-no-files-found: warn

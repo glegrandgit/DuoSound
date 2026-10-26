@@ -5,7 +5,7 @@ $log = Join-Path $PWD 'artifacts/install.log'
 $setup = Start-Process -FilePath 'artifacts/installer/DuoSound-Setup.exe' -ArgumentList @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',"/DIR=`"$target`"", "/LOG=`"$log`"") -PassThru -Wait
 if ($setup.ExitCode -ne 0) { throw "Installation failed: $($setup.ExitCode)" }
 if (!(Test-Path "$target/DuoSound.exe")) { throw 'Installed executable missing' }
-$app = Start-Process -FilePath "$target/DuoSound.exe" -ArgumentList '--smoke-test' -PassThru
+$app = Start-Process -FilePath "$target/DuoSound.exe" -ArgumentList "--smoke-test `"$PWD/artifacts/screenshots`"" -PassThru
 if (!$app.WaitForExit(30000)) { $app.Kill(); throw 'WPF smoke test timed out' }
 if ($app.ExitCode -ne 0) { throw "WPF smoke test failed: $($app.ExitCode)" }
 # Verify native PE architecture of both packaged executables, independent of runtime emulation.

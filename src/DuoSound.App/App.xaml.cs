@@ -18,7 +18,13 @@ public partial class App : Application
         {
             try {
                 var window=new MainWindow(true); window.Show();
-                Dispatcher.InvokeAsync(async ()=> { await Task.Delay(1200); window.Close(); Shutdown(0); });
+                Dispatcher.InvokeAsync(async ()=> {
+                    try {
+                        await Task.Delay(1200);
+                        if(e.Args.Length>1) window.CaptureValidationImages(e.Args[1]);
+                        window.Close();Shutdown(0);
+                    } catch {Shutdown(3);}
+                });
             } catch {Shutdown(2);} return;
         }
         instance=new Mutex(true,"Local\\DuoSound.Desktop.0",out bool created);

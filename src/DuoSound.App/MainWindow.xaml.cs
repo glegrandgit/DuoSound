@@ -37,14 +37,15 @@ public partial class MainWindow : Window
         session.Faulted+=SessionFaulted;
         refreshTimer.Tick+=async (_,_)=> {
             refreshTimer.Stop();
+            bool affected=stopOnRefresh;
             if(stopOnRefresh) {stopOnRefresh=false;await StopAsync("La connexion audio a changé. Vérifiez vos casques et relancez le partage.");}
-            RefreshDevices();
+            RefreshDevices(affected);
         };
         CreateTray();SystemEvents.PowerModeChanged+=PowerChanged;
         loaded=true; RefreshDevices();LevelsChanged(this,new RoutedPropertyChangedEventArgs<double>(0,0));
     }
     private Endpoint? Selected(ComboBox box)=>box.SelectedItem as Endpoint;
-    private void RefreshDevices()
+    private void RefreshDevices(bool preserveStatus=false)
     {
         if(catalog is null || exiting) return;
         refreshing=true;
@@ -58,8 +59,8 @@ public partial class MainWindow : Window
             First.SelectedItem=list.FirstOrDefault(x=>x.Id==RouteRules.Resolve(first,active)?.Id);
             Second.SelectedItem=list.FirstOrDefault(x=>x.Id==RouteRules.Resolve(second,active)?.Id);
             Source.SelectedItem=list.FirstOrDefault(x=>x.Id==(RouteRules.Resolve(source,active)?.Id??catalog.DefaultId()));
-            FirstState.Text=SecondState.Text="Disponibilité Windows seulement · vérifiée au démarrage.";
-            if(!session.Running) Status.Text="Choisissez deux casques et confirmez la source du son.";
+            if(!session.Running) FirstState.Text=SecondState.Text="Disponibilité Windows seulement · vérifiée au démarrage.";
+            if(!session.Running && !preserveStatus) Status.Text="Choisissez deux casques et confirmez la source du son.";
         }
         catch(Exception e) {Report("Impossible d’actualiser les sorties audio. Vérifiez Windows.",e);}
         finally {refreshing=false;UpdateControls();}
@@ -80,7 +81,7 @@ public partial class MainWindow : Window
     }
     private void PowerChanged(object sender,PowerModeChangedEventArgs e)
     {
-        if(exiting)return;
+        if(exiting || e.Mode==PowerModes.StatusChange)return;
         Dispatcher.BeginInvoke(async ()=> {
             await StopAsync(e.Mode==PowerModes.Suspend?"Partage arrêté avant la mise en veille.":"Le PC est réveillé. Relancez le partage quand vos casques sont connectés.");
             if(e.Mode==PowerModes.Resume)RefreshDevices();
@@ -189,6 +190,18 @@ public partial class MainWindow : Window
     private void SoundClick(object sender,RoutedEventArgs e) => OpenSettings("ms-settings:sound");
     private void OpenSettings(string uri) {try {Process.Start(new ProcessStartInfo(uri){UseShellExecute=true});} catch(Exception error){Report("Ouvrez les paramètres Windows depuis le menu Démarrer.",error);}}
     private void ThemeChanged(object sender,RoutedEventArgs e) {if(!loaded)return;ApplyTheme(DarkTheme.IsChecked==true);Save();}
+    internal void CaptureValidationImages(string folder)
+    {
+        Directory.CreateDirectory(folder);
+        foreach(bool dark in new[]{false,true}) {
+            ApplyTheme(dark);UpdateLayout();
+            var bitmap=new System.Windows.Media.Imaging.RenderTargetBitmap((int)ActualWidth,(int)ActualHeight,96,96,PixelFormats.Pbgra32);
+            bitmap.Render(this);
+            var encoder=new System.Windows.Media.Imaging.PngBitmapEncoder();
+            encoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(bitmap));
+            using var file=File.Create(Path.Combine(folder,dark?"DuoSound-dark.png":"DuoSound-light.png"));encoder.Save(file);
+        }
+    }
     private void ApplyTheme(bool dark)
     {
         foreach(var pair in new Dictionary<string,string> { ["Background"]=dark?"#111C22":"#F4F6F8",["Surface"]=dark?"#1D2C33":"#FFFFFF",
