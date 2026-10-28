@@ -15,7 +15,8 @@ public sealed class AudioSession : IDisposable
     private EndpointPlaybackWorker[] workers = Array.Empty<EndpointPlaybackWorker>();
     private EndpointPlaybackSnapshot[] last = Array.Empty<EndpointPlaybackSnapshot>();
     private string? sourceId, captureFormat;
-    private int? captureSetupResult;
+    private int? captureSetupResult, sessionFailure;
+    private string? failureType;
     private long capturePackets;
     private volatile bool stopping=true;
     public SessionLifecycle Lifecycle { get; } = new();
@@ -28,7 +29,7 @@ public sealed class AudioSession : IDisposable
         RouteRules.Validate(source,first,second,silent);
         Stop();Lifecycle.Begin(source,first,second,silent);stopping=false;
         pipelines.Reset();Interlocked.Exchange(ref capturePackets,0);
-        lock(reports) {sourceId=source;captureFormat=null;captureSetupResult=null;last=Array.Empty<EndpointPlaybackSnapshot>();}
+        lock(reports) {sourceId=source;captureFormat=null;captureSetupResult=null;sessionFailure=null;failureType=null;last=Array.Empty<EndpointPlaybackSnapshot>();}
         try
         {
             // Capture owns its own client. Each render worker independently activates its selected ID.
@@ -50,7 +51,11 @@ public sealed class AudioSession : IDisposable
             catch(Exception e) {lock(reports) captureSetupResult=e.HResult;throw;}
             Lifecycle.Complete();
         }
-        catch {Stop();throw;}
+        catch(Exception error) {
+            lock(reports) {sessionFailure=error.HResult;failureType=error.GetType().Name;}
+            try {Stop();} catch(Exception cleanup) {throw new AggregateException("Start and cleanup failed",error,cleanup);}
+            throw;
+        }
     }
     private void OnData(object? sender,WaveInEventArgs e)
     {
@@ -64,12 +69,13 @@ public sealed class AudioSession : IDisposable
     private void OnStopped(object? sender,StoppedEventArgs e) {if(!stopping)Faulted?.Invoke(e.Exception??new IOException("Le flux audio a été interrompu."));}
     public string DiagnosticReport()
     {
-        EndpointPlaybackSnapshot[] endpoints;string? source,format;int? setup;
-        lock(reports) {endpoints=workers.Length>0?workers.Select(x=>x.Snapshot()).ToArray():last;source=sourceId;format=captureFormat;setup=captureSetupResult;}
+        EndpointPlaybackSnapshot[] endpoints;string? source,format,type;int? setup,failed;
+        lock(reports) {endpoints=workers.Length>0?workers.Select(x=>x.Snapshot()).ToArray():last;source=sourceId;format=captureFormat;setup=captureSetupResult;failed=sessionFailure;type=failureType;}
         return JsonSerializer.Serialize(new {
             Product="DuoSound",Version=typeof(AudioSession).Assembly.GetName().Version?.ToString(),
             Session=Lifecycle.Phase.ToString(),SourceEndpointId=source,CaptureFormat=format,
             CaptureSetupResult=setup is null?null:$"0x{setup:X8}",
+            SessionFailureHResult=failed is null?null:$"0x{failed:X8}",FailureType=type,
             CaptureSetupScope="NAudio capture setup return; native capture Start HRESULT is not exposed",
             CapturePackets=Interlocked.Read(ref capturePackets),
             Endpoints=endpoints.Select((s,i)=>new {

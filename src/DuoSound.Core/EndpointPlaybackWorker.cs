@@ -34,13 +34,14 @@ public sealed class EndpointPlaybackWorker : IDisposable
     private RenderEndpointInfo? info;
     private long submitted, requests;
     private long? clock;
-    private int workerThread;
+    private int workerThread, disposed;
     public event Action<Exception>? Faulted;
     public Task Ready => ready.Task;
     public EndpointPlaybackWorker(string endpointId, AdaptiveBuffer buffer, Func<IRenderEndpoint> create)
     { this.endpointId=endpointId;this.buffer=buffer;this.create=create; }
     public void Start()
     {
+        ObjectDisposedException.ThrowIf(Volatile.Read(ref disposed)!=0,this);
         if(thread is not null) throw new InvalidOperationException("Worker already started");
         thread=new Thread(Run) { IsBackground=true, Name="DuoSound WASAPI render" };
         if(OperatingSystem.IsWindows()) thread.SetApartmentState(ApartmentState.MTA);
@@ -102,7 +103,7 @@ public sealed class EndpointPlaybackWorker : IDisposable
                 try {endpoint?.Dispose();}
                 catch(Exception error) {lock(metrics) {failure=error.HResult;state="Failed";stage="Dispose";}}
             }
-            lock(metrics) if(state!="Failed") {state="Stopped";stage="Stopped";}
+            lock(metrics) if(state!="Failed") state="Stopped";
             ready.TrySetCanceled();
         }
     }
@@ -113,6 +114,7 @@ public sealed class EndpointPlaybackWorker : IDisposable
     }
     public void Dispose()
     {
+        if(Interlocked.Exchange(ref disposed,1)!=0) return;
         cancel.Cancel();
         if(thread is not null && thread!=Thread.CurrentThread) thread.Join();
         cancel.Dispose();

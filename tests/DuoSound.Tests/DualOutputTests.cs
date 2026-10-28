@@ -123,7 +123,7 @@ public sealed class DualOutputTests
     [Fact] public async Task StopRetainsDiagnosticsAndReleasesEachWorkerOnItsOwnThread()
     {
         var endpoint=new MockEndpoint();var worker=new EndpointPlaybackWorker("second",new(),()=>endpoint);
-        await Ready(worker,endpoint);worker.Dispose();
+        await Ready(worker,endpoint);worker.Dispose();worker.Dispose();
         Assert.True(endpoint.Disposed && endpoint.Stopped);Assert.Single(endpoint.Threads.Distinct());
         Assert.Equal("Stopped",worker.Snapshot().State);Assert.Equal(0,worker.Snapshot().StartHResult);
         Assert.True(worker.Snapshot().SubmittedFrames>0);

@@ -6,6 +6,7 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+  actions: read
 concurrency:
   group: duosound-${{ github.ref }}
   cancel-in-progress: true
@@ -33,6 +34,12 @@ jobs:
         run: ./scripts/build.ps1
       - name: Install, open WPF, verify PE, uninstall
         run: ./scripts/test-install.ps1
+      - name: Download previous verified 0.1.0 installer
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh run download 40311639895 --repo $env:GITHUB_REPOSITORY --name DuoSound-Windows-Installer --dir artifacts/previous
+      - name: Upgrade actual 0.1.0 to 0.1.1 and preserve preferences
+        run: ./scripts/test-upgrade.ps1
       - uses: actions/upload-artifact@v4
         with:
           name: DuoSound-Windows-Installer
