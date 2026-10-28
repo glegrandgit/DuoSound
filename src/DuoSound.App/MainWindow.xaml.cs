@@ -181,8 +181,15 @@ public partial class MainWindow : Window
     private void Report(string message,Exception e) {Status.Text=message;Details.Text=$"{DateTimeOffset.Now:O}\n{e.GetType().Name}: {e.Message}";}
     private void StatsClick(object sender,RoutedEventArgs e)
     {
-        Details.Text=string.Join("\n",session.Statistics.Select((s,i)=>$"Casque {i+1}: {s.Frames*1000.0/48000:F1} ms / {s.Capacity*1000/48000} ms; correction {s.CorrectionPpm:F0} ppm; manques {s.Underflows}; débordements {s.Overflows}; trames capturées {s.WrittenFrames}; lues {s.RenderedFrames}; horodatage monotone {s.LastCaptureTicks}."));
+        Details.Text=session.DiagnosticReport();
     }
+    private void CopyDiagnosticsClick(object sender,RoutedEventArgs e)
+    {
+        Details.Text=session.DiagnosticReport();
+        try {Clipboard.SetText(Details.Text);}
+        catch(System.Runtime.InteropServices.COMException) {Details.Text+="\nLe presse-papiers est occupé. Sélectionnez ce texte puis copiez-le.";}
+    }
+
     private void DismissClick(object sender,RoutedEventArgs e) {Welcome.Visibility=Visibility.Collapsed;preferences=preferences with {Onboarded=true};Save();}
     private void RefreshClick(object sender,RoutedEventArgs e) => RefreshDevices();
     private void ResetDelay(object sender,RoutedEventArgs e) => Delay.Value=0;

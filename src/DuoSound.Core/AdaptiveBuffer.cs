@@ -1,7 +1,13 @@
 namespace DuoSound.Core;
 
 public readonly record struct BufferStats(int Frames, int Capacity, long WrittenFrames,
-    long RenderedFrames, long Underflows, long Overflows, double CorrectionPpm, long LastCaptureTicks);
+    long RenderedFrames, long Underflows, long Overflows, double CorrectionPpm, long LastCaptureTicks)
+{
+    public long ConsumedFrames { get; init; }
+    public long RequestedFrames { get; init; }
+    public double CurrentGain { get; init; }
+    public double TargetGain { get; init; }
+}
 
 /// <summary>Bounded stereo float FIFO, one capture producer / one render consumer.
 /// All indices are frames. Fractional read phase keeps channel alignment at clock correction.</summary>
@@ -14,7 +20,7 @@ public sealed class AdaptiveBuffer
     private double phase, correction;
     private float gain, desiredGain = .35f, fade;
     private bool primed;
-    private long written, rendered, underflows, overflows, lastTicks;
+    private long written, rendered, consumed, requested, underflows, overflows, lastTicks;
     public AdaptiveBuffer(int capacityFrames = Rate * 2)
     {
         if (capacityFrames < Rate) throw new ArgumentOutOfRangeException(nameof(capacityFrames));
@@ -56,6 +62,7 @@ public sealed class AdaptiveBuffer
         if (destination.Length % 2 != 0) throw new ArgumentException("Stereo frames required");
         lock (gate)
         {
+            requested += destination.Length / 2;
             destination.Clear();
             if (!primed)
             {
@@ -85,12 +92,16 @@ public sealed class AdaptiveBuffer
                 phase += step;
                 int advance = (int)phase;
                 phase -= advance;
-                read = (read + advance) % (samples.Length / 2); count -= advance; rendered++;
+                read = (read + advance) % (samples.Length / 2); count -= advance; consumed += advance; rendered++;
             }
         }
     }
     public BufferStats Stats { get { lock (gate) return new(count, samples.Length / 2, written, rendered,
-        underflows, overflows, correction * 1e6, lastTicks); } }
+        underflows, overflows, correction * 1e6, lastTicks) { ConsumedFrames=consumed, RequestedFrames=requested, CurrentGain=gain, TargetGain=desiredGain }; } }
+    public void ResetStatistics()
+    {
+        lock (gate) { written = rendered = consumed = requested = underflows = overflows = lastTicks = 0; }
+    }
     public void Clear()
     {
         lock (gate) { Array.Clear(samples); count = read = write = 0; phase = correction = 0; primed = false; fade = gain = 0; }

@@ -3,6 +3,8 @@ Set-Location (Join-Path $PSScriptRoot '..')
 $env:DOTNET_CLI_TELEMETRY_OPTOUT = '1'
 dotnet test tests/DuoSound.Tests -c Release --logger "trx;LogFileName=core-windows.trx" --results-directory artifacts/test-results
 if ($LASTEXITCODE -ne 0) { throw 'Tests failed' }
+dotnet test tests/DuoSound.Windows.Tests -c Release --logger "trx;LogFileName=windows-interop.trx" --results-directory artifacts/test-results
+if ($LASTEXITCODE -ne 0) { throw 'Windows interop tests failed' }
 foreach ($rid in @('win-x64','win-arm64')) {
     dotnet publish src/DuoSound.App -c Release -r $rid --self-contained true -p:PublishSingleFile=false -p:PublishTrimmed=false -p:DebugType=None -o "artifacts/publish/$rid"
     if ($LASTEXITCODE -ne 0) { throw "Publish failed: $rid" }

@@ -49,3 +49,9 @@ l’installation : consultez alors l’administrateur du PC.
 L’application ne cherche aucune mise à jour. Installez ultérieurement une nouvelle
 version complète issue de la même provenance. Les préférences locales peuvent
 être effacées en désinstallant DuoSound. Aucun fichier audio n’est créé.
+
+## Un seul casque émet du son (0.1.1)
+
+Pendant le partage, ouvrir Détails de diagnostic puis Copier le diagnostic.
+Réessayer avec les casques inversés. Aucun échantillon audio n’est copié.
+Voir CORRECTION-SORTIE-2.md pour l’interprétation des compteurs.

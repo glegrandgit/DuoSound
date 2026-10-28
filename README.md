@@ -1,9 +1,16 @@
-# DuoSound 0.1.0
+# DuoSound 0.1.1
 
 **Un ordinateur. Deux casques. Le même son.**
 
 Utilitaire Windows 11 x64 / ARM64, C# .NET 10, WPF et WASAPI. Gratuit,
 local, sans compte, sans télémétrie ni stockage audio. Licence MIT.
+
+## Deuxième casque : diagnostic 0.1.1
+
+[Investigation et limites](docs/CORRECTION-SORTIE-2.md) ·
+[Remplacer la version installée](docs/REMPLACER-VERSION.md).
+Le contrôle du démarrage a été corrigé. Les sorties sont instrumentées séparément.
+Le silence physique du slot 2 reste à revalider sur les deux casques réels.
 
 ## État réel
 

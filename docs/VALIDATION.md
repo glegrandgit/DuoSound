@@ -1,3 +1,5 @@
+> Historique 0.1.0 conservé. Pour 0.1.1, lire [CORRECTION-SORTIE-2.md](CORRECTION-SORTIE-2.md) et les rapports CI de la nouvelle livraison.
+
 # Matrice de validation
 
 | Contrôle | Preuve / résultat |

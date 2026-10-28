@@ -1,4 +1,4 @@
-﻿DuoSound 0.1.0 — version à valider sur votre matériel
+﻿DuoSound 0.1.1 — version à valider sur votre matériel
 
 Aucun compte, pilote ou logiciel de développement à installer.
 L’installateur contient les versions x64 et ARM64 et choisit automatiquement.

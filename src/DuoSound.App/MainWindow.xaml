@@ -52,8 +52,8 @@
    <CheckBox x:Name="DarkTheme" Content="Thème sombre" Checked="ThemeChanged" Unchecked="ThemeChanged" Margin="0,0,0,12"/>
    <CheckBox x:Name="Startup" Content="Ouvrir DuoSound à la connexion Windows" Checked="StartupChanged" Unchecked="StartupChanged" Margin="0,0,0,12"/>
    <TextBlock Text="Fermer la fenêtre laisse DuoSound dans la zone de notification. Utilisez Quitter pour l’arrêter complètement. Aucun démarrage automatique du son."/>
-   <TextBlock Text="Version 0.1.0 · locale et sans compte · validation matérielle en attente" FontSize="12" Margin="0,12,0,0"/>
+   <TextBlock Text="Version 0.1.1 · locale et sans compte · validation matérielle en attente" FontSize="12" Margin="0,12,0,0"/>
   </StackPanel></Border>
-  <Expander Header="Détails de diagnostic"><StackPanel Margin="0,12,0,0"><TextBlock Text="Aucun son n’est enregistré. Ces détails restent en mémoire et sont effacés à la fermeture." FontSize="12"/><TextBox x:Name="Details" IsReadOnly="True" TextWrapping="Wrap" MaxHeight="180" VerticalScrollBarVisibility="Auto" Margin="0,8,0,0" AutomationProperties.Name="Détails techniques"/><Button Content="État des tampons" Click="StatsClick" HorizontalAlignment="Left" Margin="0,8,0,0"/></StackPanel></Expander>
+  <Expander Header="Détails de diagnostic"><StackPanel Margin="0,12,0,0"><TextBlock Text="Aucun son n’est enregistré. Ces détails restent en mémoire et sont effacés à la fermeture." FontSize="12"/><TextBox x:Name="Details" IsReadOnly="True" TextWrapping="Wrap" MaxHeight="180" VerticalScrollBarVisibility="Auto" Margin="0,8,0,0" AutomationProperties.Name="Détails techniques"/><Button Content="Actualiser le diagnostic" Click="StatsClick" HorizontalAlignment="Left" Margin="0,8,0,0"/><Button Content="Copier le diagnostic" Click="CopyDiagnosticsClick" HorizontalAlignment="Left" Margin="0,8,0,0"/></StackPanel></Expander>
  </StackPanel></ScrollViewer>
 </Window>

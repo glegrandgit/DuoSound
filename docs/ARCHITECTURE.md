@@ -33,7 +33,7 @@ acoustique : l’isolation matérielle doit être vérifiée réellement.
 
 NAudio.Wasapi 2.2.1 figé pour l’API connue. Capture partagée normalisée en
 stéréo float 48 kHz par WASAPI ; format source d’origine géré par la conversion
-partagée Windows/NAudio. Chaque sortie utilise son propre WasapiOut en mode
+partagée Windows/NAudio. Chaque sortie utilise son propre IAudioClient/IAudioRenderClient en mode
 partagé événementiel, conversion au format accepté par Windows (par exemple
 44,1 kHz). La compatibilité des formats doit être confirmée matériellement.
 Les canaux multicanaux ne sont pas traités par un downmix cinéma personnalisé.
@@ -88,3 +88,6 @@ Windows optionnel écrit uniquement HKCU/Run et reste désactivé par défaut.
 - [Microsoft : loopback par processus](https://learn.microsoft.com/samples/microsoft/windows-classic-samples/applicationloopbackaudio-sample/)
 - [NAudio 2.2.1 WasapiOut](https://github.com/naudio/NAudio/blob/v2.2.1/NAudio.Wasapi/WasapiOut.cs)
 - [Inno Setup : architectures](https://jrsoftware.org/ishelp/topic_setup_architecturesallowed.htm)
+
+Depuis 0.1.1, voir CORRECTION-SORTIE-2.md : adaptateur WASAPI instrumenté et
+preuve de démarrage native. Les règles de routage et le DSP sont conservés.
