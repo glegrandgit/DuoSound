@@ -1,93 +1,17 @@
-# Architecture et décisions
+# Architecture 0.2.0
 
-## Routage retenu
+WPF / .NET 10, capture WASAPI loopback de la sortie source et graphe borné de 1 à 10 sorties. Chaque destination possède un tampon, un adaptateur de fréquence et correction de dérive, son gain, un worker et un client de rendu propres. La capture distribue chaque bloc aux tampons indépendants : aucune file commune destructrice. Une erreur d’une destination peut laisser fonctionner les autres. Les tampons sont bornés ; la dérive est estimée à partir de leur occupation, pas du son acoustique.
 
-Un endpoint de rendu S sert de source WASAPI loopback ; A et B sont deux autres
-endpoints de rendu partagés. L’application rejette S=A, S=B et A=B dans le cœur
-avant d’ouvrir les clients. Aucun appel à une interface non documentée permettant
-de changer la sortie par défaut. La source est choisie explicitement et la sortie
-multimédia par défaut est proposée à l’ouverture. Les volumes logiciels ne modifient
-pas les volumes des endpoints. Rien n’est à restaurer dans le routage système.
+## Routage effectif
 
-Cette séparation interdit la recapture du rendu de DuoSound par S, sous réserve
-d’absence d’un autre logiciel de mixage rebouclant les endpoints. Elle n’élimine
-pas le son original émis par S. La confirmation utilisateur n’est pas une mesure
-acoustique : l’isolation matérielle doit être vérifiée réellement.
+La source doit être un endpoint actif distinct de toutes les sorties, et ses haut-parleurs doivent être physiquement silencieux. Windows continue d’y jouer le son original ; DuoSound ne le coupe pas et ne change pas la sortie par défaut. Ainsi les sorties DuoSound ne sont pas recapturées par le loopback de la source. La confirmation utilisateur est demandée à chaque démarrage. Les applications dirigées explicitement vers une autre sortie ne sont pas capturées ; les contenus protégés et exclusifs peuvent être indisponibles. Un changement de source ou de sortie par défaut provoque un arrêt prudent. Le processus ne modifie pas de réglage global à restaurer.
 
-## Alternatives examinées
+## Capture par processus : expérimentation, non intégrée
 
-- Rejouer le mix d’un casque sur ce même casque : rejeté, recapture/duplication.
-- Un casque direct et une copie : ne donne ni deux gains logiciels indépendants
-  ni un contrôle indépendant de leurs délais.
-- Routage d’une application : possible dans Windows mais ne capture que la source
-  choisie, ne crée pas un endpoint indépendant et ajoute une manipulation.
-- Loopback par processus avec exclusion de DuoSound : API Windows disponible
-  via activation asynchrone et arbre de processus. Candidat à une future version
-  supprimant la troisième sortie, mais **non implémenté ni validé ici**.
-- Driver virtuel : utile pour une source silencieuse mais ajoute signature,
-  installation et maintenance d’un pilote, exclu de cette livraison.
-- Partage natif Windows/LE Audio : disponibilité liée au matériel, aux pilotes et
-  à Windows. Ne constitue pas une garantie pour deux casques Bluetooth Classic.
+Le canari séparé dans `tests/DuoSound.ProcessLoopback.Canary` demande l’exclusion de l’arbre de processus DuoSound via NAudio 3 et l’API Windows correspondante. Il teste l’activation et le démarrage lorsque le runner le permet, sans enregistrer ni conserver de PCM. Il ne teste ni l’exclusion effective du rendu ni l’absence de son doublé. En particulier, si Windows joue directement dans un casque sélectionné, capturer les autres processus et rejouer le signal dans ce même casque peut le doubler. Les routes propres à certaines applications compliquent aussi l’appartenance du flux. Ces points bloquent l’intégration de cette stratégie comme solution universelle sans troisième sortie. Aucun pilote virtuel caché ni mutation silencieuse des paramètres système n’est utilisé.
 
-## Chaîne audio
+## Constat sur le slot 2
 
-NAudio.Wasapi 2.2.1 figé pour l’API connue. Capture partagée normalisée en
-stéréo float 48 kHz par WASAPI ; format source d’origine géré par la conversion
-partagée Windows/NAudio. Chaque sortie utilise son propre IAudioClient/IAudioRenderClient en mode
-partagé événementiel, conversion au format accepté par Windows (par exemple
-44,1 kHz). La compatibilité des formats doit être confirmée matériellement.
-Les canaux multicanaux ne sont pas traités par un downmix cinéma personnalisé.
+Le rapport historique [CORRECTION-SORTIE-2](CORRECTION-SORTIE-2.md) décrit la vérification de démarrage modifiée en 0.1.1. La cause réelle de l’absence de son matériel sur la deuxième sortie n’a pas été établie. Les tests de fan-out, de clients simulés et de l’état ne démontrent pas la lecture physique.
 
-Les paquets reçoivent un horodatage Stopwatch à leur livraison et un compteur
-de trames par tampon. Ce sont des métadonnées de réception, **pas** la position
-QPC native précise de chaque échantillon ni la position acoustique du casque.
-Chaque tampon stéréo a une capacité fixe de 96 000 trames, soit 2 s/768 ko.
-Cible 180 ms + 0 à 400 ms de réglage ; deux délais différents peuvent être
-appliqués. Les buffers Core Audio et le transport ajoutent d’autres délais.
-
-Le lecteur interpole linéairement entre deux trames en conservant la phase
-fractionnaire. Une boucle proportionnelle observe l’occupation corrigée de la
-moitié du bloc demandé, ajuste le rapport jusqu’à ±3 000 ppm et limite sa pente.
-Le rééchantillonnage nominal est confié à WASAPI ; cette interpolation ne réalise
-qu’une petite correction continue de dérive, avec effet spectral à mesurer.
-Une occupation bornée n’est pas une preuve de synchronisation acoustique.
-
-Gain initial 35 %, restauration plafonnée à 50 %, gain progressif, suppression
-NaN/Inf et saturation de sécurité ±1. Ce plafond numérique n’est pas un limiteur
-de niveau sonore : le volume système et la sensibilité du casque restent inconnus.
-
-Le manque de données produit du silence, incrémente un compteur puis réamorce
-le tampon. Débordement exceptionnel : abandon des trames les plus anciennes,
-compteur et réapparition progressive. Aucun agrandissement de mémoire. Une
-coupure de capture peut donc produire une interruption audible ; aucun mécanisme
-ne promet de rendre les pertes de transport inaudibles.
-
-## Cycle de vie
-
-Deux sorties doivent être actives, ouvertes, initialisées et avoir demandé un bloc
-avant l’état de partage. Cela prouve une demande de rendu Windows, pas l’émission
-radio. Une sortie active n’est jamais annoncée comme vérifiée avant ces contrôles.
-Le catalogue n’énumère que des endpoints Core Audio : il **ne prétend pas** lister
-les périphériques Bluetooth seulement appairés ni connaître l’état de leur radio.
-
-Notifications IMMNotificationClient avec regroupement événementiel de 350 ms,
-arrêt sur changement pertinent (dont format/propriétés), pas de polling permanent.
-Mise en veille/réveil : arrêt et reprise manuelle. Un sémaphore sérialise démarrage,
-arrêt, erreur et sortie. Les callbacks audio ne détruisent pas leur propre thread.
-Les tampons sont remis à zéro à l’arrêt. Les erreurs de périphériques réels,
-changements de format et ordres des callbacks restent à tester sur Windows.
-
-Préférences JSON dans LocalAppData/DuoSound, remplacement atomique. Restauration
-par ID ; nom exact unique proposé si nouvel ID. Aucun lancement automatique du son.
-Zone de notification ; fermer masque, Quitter libère les ressources. Le démarrage
-Windows optionnel écrit uniquement HKCU/Run et reste désactivé par défaut.
-
-## Sources techniques
-
-- [Microsoft : WASAPI loopback](https://learn.microsoft.com/windows/win32/coreaudio/loopback-recording)
-- [Microsoft : loopback par processus](https://learn.microsoft.com/samples/microsoft/windows-classic-samples/applicationloopbackaudio-sample/)
-- [NAudio 2.2.1 WasapiOut](https://github.com/naudio/NAudio/blob/v2.2.1/NAudio.Wasapi/WasapiOut.cs)
-- [Inno Setup : architectures](https://jrsoftware.org/ishelp/topic_setup_architecturesallowed.htm)
-
-Depuis 0.1.1, voir CORRECTION-SORTIE-2.md : adaptateur WASAPI instrumenté et
-preuve de démarrage native. Les règles de routage et le DSP sont conservés.
+Les diagnostics indiquent les éléments observables : état de démarrage, erreurs HRESULT disponibles, formats, débit, files, sous-alimentations et gain. Ils ne déduisent pas que l’utilisateur entend. Le test sonore individuel recueille seulement sa réponse ; aucun micro n’est utilisé. Les préférences existantes sont migrées à partir des deux anciens emplacements.

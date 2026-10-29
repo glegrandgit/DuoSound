@@ -10,3 +10,5 @@ Sources : https://github.com/dotnet/runtime et https://github.com/dotnet/wpf
 Les outils xUnit et Microsoft.NET.Test.Sdk servent aux tests et ne sont pas
 inclus dans l’application installée. Inno Setup compile l’installateur ; voir
 https://jrsoftware.org/isinfo.php pour sa licence.
+
+Le programme expérimental de test ProcessLoopback.Canary utilise NAudio.Wasapi 3.3.0 (MIT) séparément ; il n’est pas inclus dans l’application livrée.

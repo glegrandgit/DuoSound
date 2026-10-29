@@ -5,6 +5,10 @@ dotnet test tests/DuoSound.Tests -c Release --logger "trx;LogFileName=core-windo
 if ($LASTEXITCODE -ne 0) { throw 'Tests failed' }
 dotnet test tests/DuoSound.Windows.Tests -c Release --logger "trx;LogFileName=windows-interop.trx" --results-directory artifacts/test-results
 if ($LASTEXITCODE -ne 0) { throw 'Windows interop tests failed' }
+dotnet build tests/DuoSound.ProcessLoopback.Canary -c Release
+if ($LASTEXITCODE -ne 0) { throw 'Process-loopback experiment build failed' }
+dotnet run --project tests/DuoSound.ProcessLoopback.Canary -c Release --no-build -- artifacts/test-results/process-loopback-canary.json
+if ($LASTEXITCODE -ne 0) { throw 'Process-loopback experiment did not produce a report' }
 foreach ($rid in @('win-x64','win-arm64')) {
     dotnet publish src/DuoSound.App -c Release -r $rid --self-contained true -p:PublishSingleFile=false -p:PublishTrimmed=false -p:DebugType=None -o "artifacts/publish/$rid"
     if ($LASTEXITCODE -ne 0) { throw "Publish failed: $rid" }

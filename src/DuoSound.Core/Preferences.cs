@@ -2,6 +2,7 @@ using System.Text.Json;
 
 namespace DuoSound.Core;
 public sealed record EndpointChoice(string Id, string Name);
+public sealed record OutputPreference(EndpointChoice Device, double Volume = .35, int DelayMs = 0);
 public sealed record Preferences
 {
     public EndpointChoice? First { get; init; }
@@ -10,13 +11,33 @@ public sealed record Preferences
     public double FirstVolume { get; init; } = .35;
     public double SecondVolume { get; init; } = .35;
     public int DelayMs { get; init; }
+    public List<OutputPreference>? Outputs { get; init; }
+    public string Appearance { get; init; } = "system";
+    public string Language { get; init; } = "fr";
+    public bool RememberOutputs { get; init; } = true;
+    public bool MinimizeToTray { get; init; } = true;
+    public double DefaultVolume { get; init; } = .35;
+    public IReadOnlyList<OutputPreference> SavedOutputs()
+    {
+        if (Outputs is not null) return Outputs;
+        var result = new List<OutputPreference>();
+        if (First is not null) result.Add(new(First,FirstVolume,Math.Max(0,-DelayMs)));
+        if (Second is not null && Second.Id!=First?.Id) result.Add(new(Second,SecondVolume,Math.Max(0,DelayMs)));
+        return result;
+    }
     public bool Onboarded { get; init; }
     public bool Dark { get; init; }
     public bool Startup { get; init; }
     public Preferences Sanitize() => this with {
         FirstVolume = double.IsFinite(FirstVolume) ? Math.Clamp(FirstVolume, 0, 1) : .35,
         SecondVolume = double.IsFinite(SecondVolume) ? Math.Clamp(SecondVolume, 0, 1) : .35,
-        DelayMs = Math.Clamp(DelayMs, -400, 400)
+        DelayMs = Math.Clamp(DelayMs, -400, 400),
+        DefaultVolume = double.IsFinite(DefaultVolume) ? Math.Clamp(DefaultVolume,0,.5) : .35,
+        Appearance = Appearance is "system" or "light" or "dark" ? Appearance : "system",
+        Language = Language is "fr" or "en" ? Language : "fr",
+        Outputs = Outputs?.Where(x=>x?.Device is not null && !string.IsNullOrWhiteSpace(x.Device.Id))
+            .DistinctBy(x=>x.Device.Id,StringComparer.Ordinal).Take(OutputGraph.MaximumOutputs)
+            .Select(x=>x with {Volume=double.IsFinite(x.Volume)?Math.Clamp(x.Volume,0,1):.35,DelayMs=Math.Clamp(x.DelayMs,0,400)}).ToList()
     };
 }
 public sealed class PreferenceStore(string path)

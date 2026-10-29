@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Windows;
@@ -9,224 +10,311 @@ using Microsoft.Win32;
 using Forms = System.Windows.Forms;
 
 namespace DuoSound.Desktop;
+public sealed class OutputCard : INotifyPropertyChanged
+{
+    public EndpointChoice Device { get; }
+    public string Id=>Device.Id;
+    public string Name=>Device.Name;
+    public bool Available { get; set; }
+    private string state="";private double volume,delay;
+    public string State { get=>state;set {state=value;Changed(nameof(State));} }
+    public double Volume { get=>volume;set {volume=value;Changed(nameof(Volume));} }
+    public double Delay { get=>delay;set {delay=value;Changed(nameof(Delay));} }
+    public string VolumeLabel { get; set; }="Volume";
+    public string DelayLabel { get; set; }="Ajuster le délai";
+    public string DelayExplanation { get; set; }="Retarde ce casque de 0 à 400 ms progressivement ; un grand changement peut prendre plusieurs minutes. Le délai Bluetooth réel n’est pas mesuré.";
+    public string TestLabel { get; set; }="Tester";
+    public string DiagnosticLabel { get; set; }="Diagnostic";
+    public string RemoveLabel { get; set; }="Retirer";
+    public OutputCard(EndpointChoice device,double volume,int delay) {Device=device;this.volume=volume;this.delay=delay;}
+    public event PropertyChangedEventHandler? PropertyChanged;
+    private void Changed(string name)=>PropertyChanged?.Invoke(this,new PropertyChangedEventArgs(name));
+    public void RefreshLabels() {foreach(string x in new[]{nameof(VolumeLabel),nameof(DelayLabel),nameof(DelayExplanation),nameof(TestLabel),nameof(DiagnosticLabel),nameof(RemoveLabel)})Changed(x);}
+}
 public partial class MainWindow : Window
 {
-    private readonly PreferenceStore store = new(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"DuoSound","settings.json"));
-    private Preferences preferences = new();
+    private readonly PreferenceStore store=new(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"DuoSound","settings.json"));
+    private readonly ObservableCollection<OutputCard> cards=new();
+    private Preferences preferences=new();
     private DeviceCatalog? catalog;
-    private readonly AudioSession session = new();
-    private readonly SemaphoreSlim lifecycle = new(1,1);
-    private readonly DispatcherTimer refreshTimer = new() { Interval=TimeSpan.FromMilliseconds(350) };
+    private readonly AudioSession session=new();
+    private readonly SemaphoreSlim lifecycle=new(1,1);
+    private readonly DispatcherTimer refreshTimer=new(){Interval=TimeSpan.FromMilliseconds(350)};
     private Forms.NotifyIcon? tray;
-    private bool loaded, refreshing, exiting, changingTheme, busy;
+    private bool loaded,refreshing,exiting,busy,changingStartup,stopSource;
+    private readonly HashSet<string> changedDevices=new(StringComparer.Ordinal);
     private readonly bool smoke;
-    private bool stopOnRefresh;
     public MainWindow(bool smokeTest=false)
     {
-        smoke=smokeTest;
-        InitializeComponent();
-        if(smoke) { Welcome.Visibility=Visibility.Collapsed;Share.IsEnabled=false;Status.Text="Vérification de démarrage · aucun audio";return; }
+        smoke=smokeTest;InitializeComponent();Cards.ItemsSource=cards;
+        if(smoke) {Welcome.Visibility=Visibility.Collapsed;Share.IsEnabled=false;Status.Text="Aperçu de validation · appareils simulés";Summary.Text="3 sorties simulées · aucun audio";for(int i=1;i<=3;i++){AddCard(new EndpointChoice($"preview-{i}",$"Casque simulé {i}"),.35,0);cards[^1].State="Exemple · aucune lecture vérifiée";}return;}
         preferences=store.Load();
-        FirstVolume.Value=Math.Min(.5,preferences.FirstVolume*1)*100;
-        SecondVolume.Value=Math.Min(.5,preferences.SecondVolume*1)*100;
-        Delay.Value=preferences.DelayMs;
+        Appearance.SelectedIndex=preferences.Outputs is null && preferences.Dark?2:preferences.Appearance switch {"light"=>1,"dark"=>2,_=>0};
+        LanguageSelector.SelectedIndex=preferences.Language=="en"?1:0;
+        Remember.IsChecked=preferences.RememberOutputs;TrayPreference.IsChecked=preferences.MinimizeToTray;
+        Startup.IsChecked=preferences.Startup;DefaultVolume.Value=preferences.DefaultVolume*100;
         Welcome.Visibility=preferences.Onboarded?Visibility.Collapsed:Visibility.Visible;
-        DarkTheme.IsChecked=preferences.Dark; Startup.IsChecked=preferences.Startup;
-        ApplyTheme(preferences.Dark);
-        catalog=new DeviceCatalog(); catalog.Changed+=DevicesChanged;
-        session.Faulted+=SessionFaulted;
+        if(preferences.RememberOutputs)foreach(var saved in preferences.SavedOutputs())AddCard(saved.Device,Math.Min(.5,saved.Volume),saved.DelayMs);
+        catalog=new DeviceCatalog();catalog.Changed+=DevicesChanged;
+        session.Faulted+=SessionFaulted;session.OutputFaulted+=OutputFailed;
         refreshTimer.Tick+=async (_,_)=> {
             refreshTimer.Stop();
-            bool affected=stopOnRefresh;
-            if(stopOnRefresh) {stopOnRefresh=false;await StopAsync("La connexion audio a changé. Vérifiez vos casques et relancez le partage.");}
-            RefreshDevices(affected);
+            if(stopSource){stopSource=false;await StopAsync(T("La source a changé. Relancez le partage.","The source changed. Start sharing again."));}
+            var list=catalog?.List()??new();
+            foreach(var id in changedDevices.ToArray())
+                if(session.ActiveIds.Contains(id) && !list.Any(x=>x.Id==id && x.Active))await RemoveActiveAsync(id,T("Un casque a été déconnecté.","A headphone disconnected."));
+            changedDevices.Clear();RefreshDevices(true);
         };
         CreateTray();SystemEvents.PowerModeChanged+=PowerChanged;
-        loaded=true; RefreshDevices();LevelsChanged(this,new RoutedPropertyChangedEventArgs<double>(0,0));
+        loaded=true;ApplyLanguage();ApplyTheme();RefreshDevices();
     }
-    private Endpoint? Selected(ComboBox box)=>box.SelectedItem as Endpoint;
+    private string T(string fr,string en)=>LanguageSelector.SelectedIndex==1?en:fr;
+    private void AddCard(EndpointChoice device,double volume,int delay)
+    {
+        var card=new OutputCard(device,volume*100,delay);card.PropertyChanged+=CardChanged;cards.Add(card);LabelCard(card);
+    }
+    private void CardChanged(object? sender,PropertyChangedEventArgs e)
+    {
+        if(!loaded || refreshing || sender is not OutputCard c)return;
+        if(e.PropertyName is nameof(OutputCard.Volume) or nameof(OutputCard.Delay))
+        {session.SetLevel(c.Id,c.Volume/100,(int)c.Delay);Save();}
+    }
     private void RefreshDevices(bool preserveStatus=false)
     {
-        if(catalog is null || exiting) return;
-        refreshing=true;
-        try
-        {
-            var first=Selected(First)?.Choice??preferences.First;
-            var second=Selected(Second)?.Choice??preferences.Second;
-            var source=Selected(Source)?.Choice??preferences.Source;
-            var list=catalog.List(); var active=list.Where(x=>x.Active).Select(x=>x.Choice).ToArray();
-            First.ItemsSource=list;Second.ItemsSource=list;Source.ItemsSource=list;
-            First.SelectedItem=list.FirstOrDefault(x=>x.Id==RouteRules.Resolve(first,active)?.Id);
-            Second.SelectedItem=list.FirstOrDefault(x=>x.Id==RouteRules.Resolve(second,active)?.Id);
-            Source.SelectedItem=list.FirstOrDefault(x=>x.Id==(RouteRules.Resolve(source,active)?.Id??catalog.DefaultId()));
-            if(source?.Id!=Selected(Source)?.Id) SilentSource.IsChecked=false;
-            if(!session.Running) FirstState.Text=SecondState.Text="Disponibilité Windows seulement · vérifiée au démarrage.";
-            if(!session.Running && !preserveStatus) Status.Text="Choisissez deux casques et confirmez la source du son.";
-        }
-        catch(Exception e) {Report("Impossible d’actualiser les sorties audio. Vérifiez Windows.",e);}
+        if(catalog is null || exiting)return;refreshing=true;
+        try {
+            var source=SelectedSource()?.Choice??preferences.Source;var list=catalog.List();
+            if(!session.Running) {
+                var active=list.Where(x=>x.Active).Select(x=>x.Choice).ToArray();
+                for(int i=0;i<cards.Count;i++) {
+                    var old=cards[i];var resolved=RouteRules.Resolve(old.Device,active);
+                    if(resolved is not null && resolved.Id!=old.Id && cards.All(x=>x.Id!=resolved.Id)) {
+                        old.PropertyChanged-=CardChanged;
+                        var replacement=new OutputCard(resolved,old.Volume,(int)old.Delay);replacement.PropertyChanged+=CardChanged;LabelCard(replacement);cards[i]=replacement;
+                    }
+                }
+            }
+            Source.ItemsSource=list;AddChoice.ItemsSource=list.Where(x=>x.Active && cards.All(c=>c.Id!=x.Id)).ToList();
+            var choices=list.Where(x=>x.Active).Select(x=>x.Choice).ToArray();
+            Source.SelectedItem=list.FirstOrDefault(x=>x.Id==(RouteRules.Resolve(source,choices)?.Id??catalog.DefaultId()));
+            if(source?.Id!=SelectedSource()?.Id)SilentSource.IsChecked=false;
+            foreach(var card in cards) {
+                bool active=list.Any(x=>x.Active && x.Id==card.Id);card.Available=active;
+                var snap=session.Snapshot(card.Id);
+                card.State=!active?T("Indisponible dans Windows","Unavailable in Windows"):
+                    snap?.State=="Running"?T("Flux démarré · écoute à confirmer","Stream started · hearing unconfirmed"):
+                    snap?.State=="Failed"?T("Problème de lecture · voir Diagnostic","Playback problem · see Diagnostics"):
+                    T("Sortie active dans Windows · à vérifier","Active Windows output · not yet verified");
+            }
+            if(!preserveStatus && !session.Running)Status.Text=cards.Count==0?T("Ajoutez un casque pour commencer.","Add headphones to begin."):T("Choisissez et confirmez la source du son.","Choose and confirm the audio source.");
+        } catch(Exception e){Report(T("Impossible d’actualiser les sorties audio.","Unable to refresh audio outputs."),e);}
         finally {refreshing=false;UpdateControls();}
     }
+    private Endpoint? SelectedSource()=>Source.SelectedItem as Endpoint;
     private void DevicesChanged(string id,bool important)
     {
-        if(exiting) return;
-        Dispatcher.BeginInvoke(()=> {
+        if(exiting)return;
+        Dispatcher.BeginInvoke(()=>{
             if(exiting)return;
-            if(important && session.Lifecycle.AffectedBy(id)) stopOnRefresh=true;
+            if(important && session.Lifecycle.AffectedBy(id)) {if(id=="" || id==session.SourceId)stopSource=true;else changedDevices.Add(id);}
             refreshTimer.Stop();refreshTimer.Start();
         });
     }
     private void SessionFaulted(Exception e)
     {
-        if(exiting)return;
-        Dispatcher.BeginInvoke(async ()=> {if(exiting)return;await StopAsync("Le partage a été interrompu. Vérifiez la connexion Bluetooth dans Windows.");Report(Status.Text,e);});
+        if(exiting)return;Dispatcher.BeginInvoke(async ()=>{if(exiting)return;await StopAsync(T("Le partage a été interrompu.","Sharing was interrupted."));Report(Status.Text,e);});
+    }
+    private void OutputFailed(string id,Exception e)
+    {
+        if(exiting)return;Dispatcher.BeginInvoke(async ()=>{
+            if(exiting)return;
+            await RemoveActiveAsync(id,session.ActiveOutputCount>1?T("Une sortie s’est arrêtée. Les autres peuvent continuer.","One output stopped. The others may continue."):T("La dernière sortie s’est arrêtée. Le partage est interrompu.","The last output stopped. Sharing is interrupted."));
+            var card=cards.FirstOrDefault(x=>x.Id==id);if(card is not null)card.State=T("Flux interrompu · voir Diagnostic","Stream interrupted · see Diagnostics");
+            Details.Text=session.DiagnosticReport();DiagnosticExpander.IsExpanded=true;
+        });
     }
     private void PowerChanged(object sender,PowerModeChangedEventArgs e)
     {
-        if(exiting || e.Mode==PowerModes.StatusChange)return;
-        Dispatcher.BeginInvoke(async ()=> {
-            await StopAsync(e.Mode==PowerModes.Suspend?"Partage arrêté avant la mise en veille.":"Le PC est réveillé. Relancez le partage quand vos casques sont connectés.");
-            if(e.Mode==PowerModes.Resume)RefreshDevices();
-        });
+        if(exiting||e.Mode==PowerModes.StatusChange)return;
+        Dispatcher.BeginInvoke(async ()=>{await StopAsync(T("Partage arrêté après un changement d’alimentation.","Sharing stopped after a power change."));if(e.Mode==PowerModes.Resume)RefreshDevices(true);});
     }
     private async void ShareClick(object sender,RoutedEventArgs e)
     {
-        if(busy || exiting)return;
-        if(session.Running) {await StopAsync("Le partage est arrêté.");return;}
-        var source=Selected(Source);var first=Selected(First);var second=Selected(Second);
-        if(source is null || first is null || second is null)return;
+        if(busy||exiting)return;
+        if(session.Running){await StopAsync(T("Le partage est arrêté.","Sharing stopped."));return;}
+        var source=SelectedSource();if(source is null)return;
+        var requests=cards.Select(c=>new OutputRequest(c.Id,c.Volume/100,(int)c.Delay)).ToArray();
         bool silent=SilentSource.IsChecked==true;
         await lifecycle.WaitAsync();
-        try
-        {
-            if(exiting)return;
-            SetBusy(true);Status.Text="Préparation de vos casques…";
-            session.SetLevels(FirstVolume.Value/100,SecondVolume.Value/100,(int)Delay.Value);
-            await Task.Run(()=>session.Start(source.Id,first.Id,second.Id,silent));
-            FirstState.Text=SecondState.Text="Sortie ouverte · lecture demandée par Windows";
-            Status.Text="Le son est partagé. La synchronisation acoustique reste à ajuster si nécessaire.";
-            Save();
-        }
-        catch(Exception error) {Report("Impossible de démarrer le partage. Vérifiez les sorties audio dans Windows.",error);}
+        try {
+            if(exiting)return;SetBusy(true);Status.Text=T("Préparation des sorties…","Preparing outputs…");
+            var result=await Task.Run(()=>session.Start(source.Id,requests,silent));
+            Status.Text=result.Failures.Count==0?T("Partage en cours · écoute à confirmer.","Sharing · hearing unconfirmed."):
+                T($"Connexion partielle : {result.Started} sortie(s) démarrée(s), {result.Failures.Count} à vérifier.",$"Partial connection: {result.Started} started, {result.Failures.Count} need attention.");
+            foreach(var f in result.Failures){var c=cards.FirstOrDefault(x=>x.Id==f.Id);if(c is not null)c.State=T("Démarrage impossible · voir Diagnostic","Couldn't start · see Diagnostics");}
+            Save();RefreshDevices(true);
+        } catch(Exception error){Report(T("Impossible de démarrer le partage.","Unable to start sharing."),error);}
         finally {SetBusy(false);lifecycle.Release();}
     }
     private async Task StopAsync(string message)
     {
         await lifecycle.WaitAsync();
-        try {SetBusy(true);await Task.Run(session.Stop);Status.Text=message;
-            FirstState.Text=SecondState.Text="À vérifier au prochain démarrage.";}
-        catch(Exception error) {Report("Le partage est arrêté. Une ressource audio a signalé une erreur.",error);}
+        try {SetBusy(true);await Task.Run(session.Stop);Status.Text=message;RefreshDevices(true);}
+        catch(Exception e){Report(T("Le partage s’est arrêté avec une erreur.","Sharing stopped with an error."),e);}
         finally {SetBusy(false);lifecycle.Release();}
     }
-    private void SetBusy(bool busy)
+    private async Task RemoveActiveAsync(string id,string message)
     {
-        this.busy=busy;
-        if(tray?.ContextMenuStrip is { } menu) menu.Items[1].Enabled=!busy;
-        Share.IsEnabled=!busy;Refresh.IsEnabled=!busy;
-        First.IsEnabled=Second.IsEnabled=Source.IsEnabled=SilentSource.IsEnabled=!busy&&!session.Running;
-        if(!busy)UpdateControls();
+        await lifecycle.WaitAsync();
+        try {if(!session.ActiveIds.Contains(id))return;SetBusy(true);await Task.Run(()=>session.RemoveOutput(id));Status.Text=message;}
+        catch(Exception e){Report(T("Cette sortie n’a pas pu être arrêtée.","The output couldn't be stopped."),e);}
+        finally {SetBusy(false);lifecycle.Release();}
     }
+    private async void AddClick(object sender,RoutedEventArgs e)
+    {
+        if(busy||AddChoice.SelectedItem is not Endpoint device)return;
+        if(cards.Count>=OutputGraph.MaximumOutputs){Status.Text=T("Dix sorties maximum.","Up to ten outputs.");return;}
+        if(cards.Any(x=>x.Id==device.Id)||device.Id==SelectedSource()?.Id){Status.Text=T("Choisissez une sortie différente de la source.","Choose an output different from the source.");return;}
+        var card=new OutputCard(device.Choice,DefaultVolume.Value,(int)0);
+        await lifecycle.WaitAsync();
+        try {
+            SetBusy(true);
+            if(session.Running)await Task.Run(()=>session.AddOutput(new(card.Id,card.Volume/100,(int)card.Delay)));
+            AddCard(device.Choice,card.Volume/100,0);Status.Text=T("Casque ajouté.","Headphones added.");Save();RefreshDevices(true);
+        } catch(Exception error){Report(T("Impossible d’ajouter cette sortie. Les autres continuent.","Couldn't add this output. Other outputs continue."),error);}
+        finally {SetBusy(false);lifecycle.Release();}
+    }
+    private async void RemoveClick(object sender,RoutedEventArgs e)
+    {
+        if(busy || (sender as Button)?.Tag is not OutputCard card)return;
+        await RemoveActiveAsync(card.Id,T("Casque retiré.","Headphones removed."));
+        card.PropertyChanged-=CardChanged;cards.Remove(card);Save();RefreshDevices(true);
+    }
+    private async void TestClick(object sender,RoutedEventArgs e)
+    {
+        if(busy || (sender as Button)?.Tag is not OutputCard card)return;
+        if(session.Running){Status.Text=T("Arrêtez le partage avant de tester un casque.","Stop sharing before testing headphones.");return;}
+        var consent=MessageBox.Show(T("Un court signal sera envoyé à ce casque à faible niveau logiciel. Placez son volume physique à un niveau confortable.","A short signal will be sent to these headphones at low software gain. Set their physical volume comfortably."),"DuoSound",MessageBoxButton.OKCancel,MessageBoxImage.Information);
+        if(consent!=MessageBoxResult.OK)return;
+        await lifecycle.WaitAsync();
+        try {
+            SetBusy(true);Status.Text=T("Lecture du signal de test…","Playing the test signal…");
+            await Task.Run(async ()=>{
+                var b=new AdaptiveBuffer();b.SetVolume(.25);
+                using var worker=new EndpointPlaybackWorker(card.Id,b,()=>new WasapiRenderEndpoint(card.Id));
+                worker.Start();await worker.Ready.WaitAsync(TimeSpan.FromSeconds(5));
+                var samples=new float[AdaptiveBuffer.Rate*2];
+                for(int i=0;i<AdaptiveBuffer.Rate;i++){float v=(float)(.16*Math.Sin(i*2*Math.PI*660/AdaptiveBuffer.Rate));samples[i*2]=samples[i*2+1]=v;}
+                b.Push(samples,Stopwatch.GetTimestamp());await Task.Delay(1600);b.Clear();
+            });
+            var heard=MessageBox.Show(T("Avez-vous entendu le son dans ce casque ?","Did you hear the sound in these headphones?"),"DuoSound",MessageBoxButton.YesNo,MessageBoxImage.Question)==MessageBoxResult.Yes;
+            session.RecordTest(card.Id,heard);card.State=heard?T("Test confirmé par vous","Test confirmed by you"):T("Son non confirmé · voir Diagnostic","Sound not confirmed · see Diagnostics");
+            Status.Text=heard?T("Test confirmé pour ce casque.","Test confirmed for these headphones."):T("Son non confirmé. Vérifiez la connexion et le volume Windows.","Sound not confirmed. Check the connection and Windows volume.");
+        } catch(Exception error){session.RecordTest(card.Id,null,error.HResult);Report(T("Impossible de lire le signal de test.","Couldn't play the test signal."),error);}
+        finally {SetBusy(false);lifecycle.Release();}
+    }
+    private void DeviceDiagnosticClick(object sender,RoutedEventArgs e)
+    {
+        if((sender as Button)?.Tag is not OutputCard card)return;
+        var snapshot=session.Snapshot(card.Id);
+        var result=snapshot is null?T("Aucune lecture vérifiée. Lancez un test individuel.","No playback verified. Run an individual test."):
+            DiagnosticAnalyzer.Assess(snapshot,session.CapturePackets).Observation+" "+DiagnosticAnalyzer.Assess(snapshot,session.CapturePackets).SuggestedAction;
+        DiagnosticTitle.Text=card.Name;DiagnosticExplanation.Text=result;Details.Text=session.DiagnosticReport();DiagnosticExpander.IsExpanded=true;DiagnosticExpander.BringIntoView();
+    }
+    private void SetBusy(bool value){busy=value;Refresh.IsEnabled=!value;AddButton.IsEnabled=!value;UpdateControls();}
     private void UpdateControls()
     {
-        if(!loaded)return;
-        Share.Content=session.Running?"Arrêter le partage":"Écouter ensemble";
-        Share.IsEnabled=session.Running || (Selected(First)?.Active==true && Selected(Second)?.Active==true && Selected(Source)?.Active==true &&
-            Selected(First)?.Id!=Selected(Second)?.Id && Selected(Source)?.Id!=Selected(First)?.Id && Selected(Source)?.Id!=Selected(Second)?.Id && SilentSource.IsChecked==true);
-        First.IsEnabled=Second.IsEnabled=Source.IsEnabled=SilentSource.IsEnabled=Delay.IsEnabled=!session.Running;
-        if(tray?.ContextMenuStrip is { } menu) {menu.Items[1].Text=session.Running?"Arrêter le partage":"Écouter ensemble";menu.Items[1].Enabled=Share.IsEnabled;}
-    }
-    private void SelectionChanged(object sender,SelectionChangedEventArgs e) {if(!loaded||refreshing)return;if(ReferenceEquals(sender,Source))SilentSource.IsChecked=false;Save();UpdateControls();}
-    private void RouteChecked(object sender,RoutedEventArgs e) {if(loaded)UpdateControls();}
-    private void LevelsChanged(object sender,RoutedPropertyChangedEventArgs<double> e)
-    {
-        if(!loaded)return;
-        FirstPercent.Text=$"{FirstVolume.Value:0} %";SecondPercent.Text=$"{SecondVolume.Value:0} %";
-        int delay=(int)Delay.Value;
-        DelayText.Text=delay==0?"Aucun décalage ajouté":$"Casque {(delay>0?2:1)} retardé de {Math.Abs(delay)} ms";
-        session.SetLevels(FirstVolume.Value/100,SecondVolume.Value/100,delay);Save();
+        if(!loaded)return;Share.Content=session.Running?T("Arrêter le partage","Stop sharing"):T("Écouter ensemble","Listen together");
+        bool valid=SelectedSource()?.Active==true && SilentSource.IsChecked==true && cards.Any(c=>c.Available) && cards.Count<=10 && cards.All(c=>c.Id!=SelectedSource()?.Id);
+        Share.IsEnabled=!busy && (session.Running||valid);Source.IsEnabled=SilentSource.IsEnabled=!busy&&!session.Running;
+        Summary.Text=T($"{cards.Count} casque(s) sélectionné(s) · {session.ActiveOutputCount} sortie(s) active(s)",$"{cards.Count} selected · {session.ActiveOutputCount} active outputs");
+        if(tray?.ContextMenuStrip is {} menu){menu.Items[1].Text=Share.Content.ToString();menu.Items[1].Enabled=Share.IsEnabled;}
     }
     private void Save()
     {
         if(!loaded)return;
-        preferences=preferences with {First=Selected(First)?.Choice??preferences.First,Second=Selected(Second)?.Choice??preferences.Second,
-            Source=Selected(Source)?.Choice??preferences.Source,FirstVolume=FirstVolume.Value/100,SecondVolume=SecondVolume.Value/100,
-            DelayMs=(int)Delay.Value,Dark=DarkTheme.IsChecked==true,Startup=Startup.IsChecked==true};
-        try {store.Save(preferences);}catch(Exception e) when(e is IOException or UnauthorizedAccessException) {Report("Vos préférences n’ont pas pu être enregistrées.",e);}
+        bool remember=Remember.IsChecked==true;
+        preferences=preferences with {Outputs=remember?cards.Select(c=>new OutputPreference(c.Device,c.Volume/100,(int)c.Delay)).ToList():new(),
+            First=remember?preferences.First:null,Second=remember?preferences.Second:null,Source=SelectedSource()?.Choice??preferences.Source,
+            Appearance=Appearance.SelectedIndex switch {1=>"light",2=>"dark",_=>"system"},Language=LanguageSelector.SelectedIndex==1?"en":"fr",
+            RememberOutputs=remember,MinimizeToTray=TrayPreference.IsChecked==true,DefaultVolume=DefaultVolume.Value/100,Startup=Startup.IsChecked==true};
+        try{store.Save(preferences);}catch(Exception e) when(e is IOException or UnauthorizedAccessException){Report(T("Préférences non enregistrées.","Preferences could not be saved."),e);}
     }
     private void CreateTray()
     {
-        var menu=new Forms.ContextMenuStrip();
-        menu.Items.Add("Ouvrir DuoSound",null,(_,_)=>Dispatcher.Invoke(()=>{Show();WindowState=WindowState.Normal;Activate();}));
+        var menu=new Forms.ContextMenuStrip();menu.Items.Add("Ouvrir DuoSound",null,(_,_)=>Dispatcher.Invoke(()=>{Show();WindowState=WindowState.Normal;Activate();}));
         menu.Items.Add("Écouter ensemble",null,(_,_)=>Dispatcher.Invoke(()=>ShareClick(this,new RoutedEventArgs())));
         menu.Items.Add("Quitter",null,(_,_)=>Dispatcher.Invoke(()=>QuitClick(this,new RoutedEventArgs())));
-        using var stream=Application.GetResourceStream(new Uri("pack://application:,,,/Assets/DuoSound.ico"))!.Stream;
-        using var icon=new System.Drawing.Icon(stream);
-        tray=new Forms.NotifyIcon {Text="DuoSound",Icon=(System.Drawing.Icon)icon.Clone(),Visible=true,ContextMenuStrip=menu};
+        using var stream=Application.GetResourceStream(new Uri("pack://application:,,,/Assets/DuoSound.ico"))!.Stream;using var icon=new System.Drawing.Icon(stream);
+        tray=new Forms.NotifyIcon{Text="DuoSound",Icon=(System.Drawing.Icon)icon.Clone(),Visible=true,ContextMenuStrip=menu};
         tray.DoubleClick+=(_,_)=>Dispatcher.Invoke(()=>{Show();Activate();});
     }
     protected override void OnClosing(CancelEventArgs e)
     {
-        if(!exiting&&!smoke) {e.Cancel=true;Hide();tray?.ShowBalloonTip(2500,"DuoSound reste ouvert","Pour arrêter l’application, choisissez Quitter dans la zone de notification.",Forms.ToolTipIcon.Info);}
+        if(!exiting&&!smoke){e.Cancel=true;if(TrayPreference.IsChecked==true){Hide();tray?.ShowBalloonTip(2000,"DuoSound",T("DuoSound reste ouvert dans la zone de notification.","DuoSound remains in the notification area."),Forms.ToolTipIcon.Info);}else QuitClick(this,new RoutedEventArgs());}
         base.OnClosing(e);
     }
-    internal void RequestExit() => QuitClick(this,new RoutedEventArgs());
+    internal void RequestExit()=>QuitClick(this,new RoutedEventArgs());
     private async void QuitClick(object sender,RoutedEventArgs e)
     {
         if(exiting)return;exiting=true;Save();refreshTimer.Stop();SystemEvents.PowerModeChanged-=PowerChanged;
-        if(catalog is not null) {catalog.Changed-=DevicesChanged;catalog.Dispose();}
-        session.Faulted-=SessionFaulted;
-        await StopAsync("Partage arrêté.");
-        if(tray is not null){tray.Visible=false;var icon=tray.Icon;tray.Dispose();icon?.Dispose();}
-        Close();Application.Current.Shutdown();
+        if(catalog is not null){catalog.Changed-=DevicesChanged;catalog.Dispose();}
+        session.Faulted-=SessionFaulted;session.OutputFaulted-=OutputFailed;
+        await StopAsync(T("Partage arrêté.","Sharing stopped."));
+        if(tray is not null){tray.Visible=false;var icon=tray.Icon;tray.Dispose();icon?.Dispose();}Close();Application.Current.Shutdown();
     }
-    private void Report(string message,Exception e) {Status.Text=message;Details.Text=$"{DateTimeOffset.Now:O}\n{e.GetType().Name}: {e.Message}";}
-    private void StatsClick(object sender,RoutedEventArgs e)
+    private void Report(string message,Exception e){Status.Text=message;Details.Text=$"{e.GetType().Name}: {e.Message}";}
+    private void StatsClick(object sender,RoutedEventArgs e)=>Details.Text=session.DiagnosticReport();
+    private void CopyDiagnosticsClick(object sender,RoutedEventArgs e){Details.Text=session.DiagnosticReport();try{Clipboard.SetText(Details.Text);}catch(System.Runtime.InteropServices.COMException){Details.Text+="\nLe presse-papiers est occupé.";}}
+    private void DismissClick(object sender,RoutedEventArgs e){Welcome.Visibility=Visibility.Collapsed;preferences=preferences with {Onboarded=true};Save();}
+    private void RefreshClick(object sender,RoutedEventArgs e)=>RefreshDevices();
+    private void SelectionChanged(object sender,SelectionChangedEventArgs e){if(!loaded||refreshing)return;SilentSource.IsChecked=false;Save();UpdateControls();}
+    private void RouteChecked(object sender,RoutedEventArgs e){if(loaded)UpdateControls();}
+    private void SettingsClick(object sender,RoutedEventArgs e)=>SettingsPanel.Visibility=SettingsPanel.Visibility==Visibility.Visible?Visibility.Collapsed:Visibility.Visible;
+    private void BluetoothClick(object sender,RoutedEventArgs e)=>OpenSettings("ms-settings:bluetooth");
+    private void SoundClick(object sender,RoutedEventArgs e)=>OpenSettings("ms-settings:sound");
+    private void OpenSettings(string uri){try{Process.Start(new ProcessStartInfo(uri){UseShellExecute=true});}catch(Exception error){Report(T("Ouvrez les paramètres Windows depuis Démarrer.","Open Windows Settings from Start."),error);}}
+    private void SettingsChanged(object sender,SelectionChangedEventArgs e){if(!loaded)return;ApplyTheme();ApplyLanguage();Status.Text=session.Running?T("Partage en cours · écoute à confirmer.","Sharing · hearing unconfirmed."):T("Choisissez et confirmez la source du son.","Choose and confirm the audio source.");Save();UpdateControls();}
+    private void SettingsToggled(object sender,RoutedEventArgs e){if(loaded)Save();}
+    private void DefaultVolumeChanged(object sender,RoutedPropertyChangedEventArgs<double> e){if(loaded)Save();}
+    private void StartupChanged(object sender,RoutedEventArgs e)
     {
-        Details.Text=session.DiagnosticReport();
+        if(!loaded||changingStartup)return;
+        try {using var key=Registry.CurrentUser.CreateSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run");if(Startup.IsChecked==true)key.SetValue("DuoSound",$"\"{Environment.ProcessPath}\"");else key.DeleteValue("DuoSound",false);Save();}
+        catch(Exception error){changingStartup=true;Startup.IsChecked=preferences.Startup;changingStartup=false;Report(T("Démarrage automatique indisponible.","Login startup unavailable."),error);}
     }
-    private void CopyDiagnosticsClick(object sender,RoutedEventArgs e)
+    private void LabelCard(OutputCard c)
     {
-        Details.Text=session.DiagnosticReport();
-        try {Clipboard.SetText(Details.Text);}
-        catch(System.Runtime.InteropServices.COMException) {Details.Text+="\nLe presse-papiers est occupé. Sélectionnez ce texte puis copiez-le.";}
+        c.VolumeLabel=T("Volume","Volume");c.DelayLabel=T("Ajuster le délai","Adjust delay");
+        c.DelayExplanation=T("Retarde ce casque de 0 à 400 ms progressivement ; un grand changement peut prendre plusieurs minutes. Le délai Bluetooth réel n’est pas mesuré.","Gradually delays this output by 0–400 ms; large changes may take several minutes. Bluetooth acoustic delay is not measured.");
+        c.TestLabel=T("Tester","Test");c.DiagnosticLabel=T("Diagnostic","Diagnostics");c.RemoveLabel=T("Retirer","Remove");c.RefreshLabels();
     }
-
-    private void DismissClick(object sender,RoutedEventArgs e) {Welcome.Visibility=Visibility.Collapsed;preferences=preferences with {Onboarded=true};Save();}
-    private void RefreshClick(object sender,RoutedEventArgs e) => RefreshDevices();
-    private void ResetDelay(object sender,RoutedEventArgs e) => Delay.Value=0;
-    private void SettingsClick(object sender,RoutedEventArgs e) => SettingsPanel.Visibility=SettingsPanel.Visibility==Visibility.Visible?Visibility.Collapsed:Visibility.Visible;
-    private void BluetoothClick(object sender,RoutedEventArgs e) => OpenSettings("ms-settings:bluetooth");
-    private void SoundClick(object sender,RoutedEventArgs e) => OpenSettings("ms-settings:sound");
-    private void OpenSettings(string uri) {try {Process.Start(new ProcessStartInfo(uri){UseShellExecute=true});} catch(Exception error){Report("Ouvrez les paramètres Windows depuis le menu Démarrer.",error);}}
-    private void ThemeChanged(object sender,RoutedEventArgs e) {if(!loaded)return;ApplyTheme(DarkTheme.IsChecked==true);Save();}
+    private void ApplyLanguage()
+    {
+        Tagline.Text=T("Le son se partage.","Sound is better shared.");SettingsButton.Content=T("Paramètres","Settings");WelcomeTitle.Text=T("Bienvenue dans DuoSound","Welcome to DuoSound");
+        WelcomeSteps.Text=T("1. Connectez vos casques dans Windows.\n2. Ajoutez-les à votre session.\n3. Choisissez la source puis lancez le partage.","1. Connect headphones in Windows.\n2. Add them to your session.\n3. Select the source and start sharing.");
+        BluetoothButton.Content=T("Ouvrir Bluetooth","Open Bluetooth");DismissButton.Content=T("J’ai compris","Got it");SessionTitle.Text=T("Votre session","Your session");
+        DevicesTitle.Text=T("Vos casques","Your headphones");DeviceHint.Text=T("Jusqu’à 10 sorties","Up to 10 outputs");AddTitle.Text=T("Ajouter un casque","Add headphones");
+        AddHint.Text=T("Sélectionnez une sortie active détectée par Windows.","Select an active output detected by Windows.");AddButton.Content=T("+ Ajouter","+ Add");Refresh.Content=T("Actualiser les appareils","Refresh devices");
+        SourceExpander.Header=T("Source du son · configuration nécessaire","Audio source · setup required");
+        SourceExplanation.Text=T("Cette version utilise une sortie source distincte des casques. Faites jouer le film sur cette sortie et rendez-la silencieuse matériellement. Cette contrainte reste nécessaire tant que le routage sans troisième sortie n’est pas validé.","This version requires a source output distinct from the headphones. Play the film through it and silence it physically. This remains necessary until routing without a third output is validated.");
+        SilentLabel.Text=T("Le film joue sur cette source, silencieuse matériellement.","The film plays through this physically silent source.");SourceNote.Text=T("La sourdine Windows peut aussi couper la capture. DuoSound ne modifie pas vos réglages de sortie.","Windows mute can also mute capture. DuoSound does not change your output settings.");SoundButton.Content=T("Ouvrir les paramètres audio","Open sound settings");
+        SettingsTitle.Text=T("Paramètres","Settings");AppearanceLabel.Text=T("Apparence","Appearance");LanguageLabel.Text=T("Langue","Language");
+        ((ComboBoxItem)Appearance.Items[0]).Content=T("Système","System");((ComboBoxItem)Appearance.Items[1]).Content=T("Clair","Light");((ComboBoxItem)Appearance.Items[2]).Content=T("Sombre","Dark");
+        Remember.Content=T("Mémoriser les casques","Remember headphones");Startup.Content=T("Ouvrir DuoSound avec Windows","Open DuoSound at login");TrayPreference.Content=T("Garder DuoSound dans la zone de notification","Keep DuoSound in the notification area");
+        DefaultVolumeLabel.Text=T("Volume initial des nouveaux casques","Initial volume for new headphones");SettingsNotes.Text=T("La dérive d’horloge est corrigée automatiquement. Le délai acoustique Bluetooth ne peut pas être mesuré ici. Aucun démarrage automatique du son.","Clock drift is corrected automatically. Bluetooth acoustic delay cannot be measured here. Audio never starts automatically.");
+        DiagnosticExpander.Header=T("Diagnostic","Diagnostics");DiagnosticTitle.Text=T("Ce que DuoSound peut vérifier","What DuoSound can verify");DiagnosticExplanation.Text=T("Une sortie active ou des trames soumises ne prouvent pas que le son est entendu. Testez chaque casque et consultez les détails.","An active output or submitted frames do not prove that sound is heard. Test each device and inspect the details.");
+        StatsButton.Content=T("Actualiser le diagnostic","Refresh diagnostics");CopyButton.Content=T("Copier le diagnostic","Copy diagnostics");QuitButton.Content=T("Quitter DuoSound","Quit DuoSound");foreach(var c in cards)LabelCard(c);
+        if(tray?.ContextMenuStrip is {} menu){menu.Items[0].Text=T("Ouvrir DuoSound","Open DuoSound");menu.Items[2].Text=T("Quitter","Quit");}
+    }
     internal void CaptureValidationImages(string folder)
     {
         Directory.CreateDirectory(folder);
-        foreach(bool dark in new[]{false,true}) {
-            ApplyTheme(dark);UpdateLayout();
-            var root=(FrameworkElement)Content;
-            var bitmap=new System.Windows.Media.Imaging.RenderTargetBitmap((int)root.ActualWidth,(int)root.ActualHeight,96,96,PixelFormats.Pbgra32);
-            bitmap.Render(root);
-            var encoder=new System.Windows.Media.Imaging.PngBitmapEncoder();
-            encoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(bitmap));
-            using var file=File.Create(Path.Combine(folder,dark?"DuoSound-dark.png":"DuoSound-light.png"));encoder.Save(file);
-        }
+        foreach(var theme in new[]{0,2}){Appearance.SelectedIndex=theme;ApplyTheme();UpdateLayout();var root=(FrameworkElement)Content;var bitmap=new System.Windows.Media.Imaging.RenderTargetBitmap((int)root.ActualWidth,(int)root.ActualHeight,96,96,PixelFormats.Pbgra32);bitmap.Render(root);var encoder=new System.Windows.Media.Imaging.PngBitmapEncoder();encoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(bitmap));using var f=File.Create(Path.Combine(folder,theme==2?"DuoSound-dark.png":"DuoSound-light.png"));encoder.Save(f);}
     }
-    private void ApplyTheme(bool dark)
+    private void ApplyTheme()
     {
-        foreach(var pair in new Dictionary<string,string> { ["Background"]=dark?"#111C22":"#F4F6F8",["Surface"]=dark?"#1D2C33":"#FFFFFF",
-            ["Ink"]=dark?"#EDF5F4":"#162B32",["Muted"]=dark?"#B7C8CE":"#4D6169",["Line"]=dark?"#5D737C":"#C3CED2"})
-            Resources[pair.Key]=new SolidColorBrush((Color)ColorConverter.ConvertFromString(pair.Value));
-    }
-    private void StartupChanged(object sender,RoutedEventArgs e)
-    {
-        if(!loaded||changingTheme)return;
-        try {
-            using var key=Registry.CurrentUser.CreateSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run");
-            if(Startup.IsChecked==true)key.SetValue("DuoSound",$"\"{Environment.ProcessPath}\"");else key.DeleteValue("DuoSound",false);
-            Save();
-        } catch(Exception error) {
-            changingTheme=true;Startup.IsChecked=preferences.Startup;changingTheme=false;
-            Report("Impossible de modifier le démarrage automatique.",error);
-        }
+        bool dark=Appearance.SelectedIndex==2 || (Appearance.SelectedIndex==0 && (Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize","AppsUseLightTheme",1) is int n && n==0));
+        foreach(var pair in new Dictionary<string,string>{["Background"]=dark?"#101D22":"#F1F4F5",["Surface"]=dark?"#1C2D32":"#FFFFFF",["Ink"]=dark?"#EFF7F5":"#172B30",["Muted"]=dark?"#B7CDCF":"#4C646A",["Line"]=dark?"#587177":"#C7D3D4",["AccentSoft"]=dark?"#17463F":"#E0F3EF"})Resources[pair.Key]=new SolidColorBrush((Color)ColorConverter.ConvertFromString(pair.Value));
     }
 }

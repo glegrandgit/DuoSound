@@ -1,5 +1,15 @@
 # Notes de version
 
+## 0.2.0 — 2026-10-29
+
+- Graphe de 1 à 10 sorties logicielles indépendantes, ajout/retrait et gestion partielle des erreurs.
+- Interface WPF repensée, volumes et décalages individuels, thèmes, diagnostic copiable et test sonore confirmé par l’utilisateur.
+- Migration des préférences à deux casques et essais simulés de distribution et de cycle de vie.
+- Expérience de capture par processus séparée : non utilisée pour le routage de l’application.
+- **Limites critiques :** source distincte physiquement silencieuse toujours nécessaire ; cause du deuxième casque silencieux non établie ; lecture physique Bluetooth non testée.
+
+# Notes de version
+
 ## 0.1.1 — 28 octobre 2026
 
 Contrôle de démarrage corrigé : chaque sortie doit confirmer le succès de son

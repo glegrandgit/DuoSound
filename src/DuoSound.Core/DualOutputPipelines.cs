@@ -1,16 +1,14 @@
 namespace DuoSound.Core;
 
-/// <summary>Fan-out copies the original PCM into two separately owned queues.
-/// No consumer can advance the other consumer's cursor or change its gain.</summary>
+/// <summary>Compatibility adapter for the existing two-output session.
+/// It uses the same general fan-out graph tested with up to ten outputs.</summary>
 public sealed class DualOutputPipelines
 {
-    public AdaptiveBuffer First { get; } = new();
-    public AdaptiveBuffer Second { get; } = new();
-    public void Enqueue(ReadOnlySpan<float> stereo, long ticks)
-    {
-        First.Push(stereo,ticks);
-        Second.Push(stereo,ticks);
-    }
+    private readonly OutputGraph graph = new();
+    public AdaptiveBuffer First { get; }
+    public AdaptiveBuffer Second { get; }
+    public DualOutputPipelines() { First = graph.Add("first"); Second = graph.Add("second"); }
+    public void Enqueue(ReadOnlySpan<float> stereo, long ticks) => graph.Enqueue(stereo, ticks);
     public void SetLevels(double first, double second, int delay)
     {
         First.SetVolume(first);Second.SetVolume(second);
