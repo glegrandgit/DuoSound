@@ -56,6 +56,17 @@ public sealed class AudioSessionTests
         session.RecordTest("a",true);Assert.Contains("UserHeard",session.DiagnosticReport());
         session.Stop();Assert.True(capture.Disposed);Assert.Equal(0,session.ActiveOutputCount);Assert.False(session.Running);
     }
+    [Fact] public async Task DirectSourceModeRendersOnlyTheOtherEndpointAndCopiesCapture()
+    {
+        var capture=new FakeCapture();var copy=new FakeRender();var requested=new List<string>();
+        using var session=new AudioSession(_=>capture,id=>{requested.Add(id);return copy;});
+        var start=Task.Run(()=>session.Start("direct",new[]{new OutputRequest("copy",.35,0)},true,directSource:true));
+        Assert.True(copy.Started.Wait(TimeSpan.FromSeconds(3)));copy.Step();
+        var result=await start.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.Equal(1,result.Started);Assert.Equal(new[]{"copy"},requested);
+        capture.Emit(12000);copy.Step();Assert.Contains(copy.Last,x=>Math.Abs(x)>.001);
+        Assert.Contains("plays directly",session.DiagnosticReport());session.Stop();
+    }
     [Fact] public void UnsafeSourceAndDuplicateOutputsAreRejectedBeforeAnyCapture()
     {
         bool created=false;using var session=new AudioSession(_=>{created=true;return new FakeCapture();},_=>new FakeRender());

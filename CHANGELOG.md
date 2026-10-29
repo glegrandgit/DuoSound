@@ -1,5 +1,15 @@
 # Notes de version
 
+## 0.3.0 — version de test
+
+- Interface limitée à deux casques ; arrêt si un flux échoue ou est déconnecté.
+- Assistant de validation physique avec tests individuels, réponses d’écoute, problèmes constatés, chronomètres 30 minutes / 2 heures et diagnostic copiable.
+- Les préférences de sorties supplémentaires de 0.2.0 sont conservées hors de la sélection principale.
+- Mode direct expérimental sans troisième sortie : Windows joue sur un casque, DuoSound copie vers l’autre. Le volume du casque direct dépend de Windows ou du casque. Les routes particulières des applications peuvent entraîner des doublons.
+- Limites bloquantes : cause du deuxième casque muet non confirmée ; mode direct et Bluetooth réels non testés.
+
+# Notes de version
+
 ## 0.2.0 — 2026-10-29
 
 - Graphe de 1 à 10 sorties logicielles indépendantes, ajout/retrait et gestion partielle des erreurs.

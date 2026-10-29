@@ -28,9 +28,12 @@ public sealed class AudioSession : IDisposable
     private readonly List<EndpointPlaybackSnapshot> last = new();
     private readonly Dictionary<string,DeviceTestResult> acousticTests = new(StringComparer.Ordinal);
     private string? sourceId,captureFormat;
+    private string routeDescription="Endpoint loopback; dedicated physically silent source required";
     private int? captureSetupResult,sessionFailure;
     private string? failureType;
     private long capturePackets;
+    private long sessionGeneration;
+    public long SessionGeneration=>Interlocked.Read(ref sessionGeneration);
     private volatile bool stopping = true;
     public SessionLifecycle Lifecycle { get; } = new();
     public bool Running => Lifecycle.Phase==SessionPhase.Sharing;
@@ -57,14 +60,14 @@ public sealed class AudioSession : IDisposable
         lock(reports) { last.Add(handle.Worker.Snapshot()); if(last.Count>20)last.RemoveAt(0);outputs.Remove(handle.Id); }
         graph.Remove(handle.Id);Lifecycle.RemoveOutput(handle.Id);
     }
-    public StartResult Start(string source,IReadOnlyList<OutputRequest> requests,bool silent)
+    public StartResult Start(string source,IReadOnlyList<OutputRequest> requests,bool silent,bool directSource=false)
     {
         var ids=requests.Select(x=>x.Id).ToArray();
         if(ids.Length is <1 or >OutputGraph.MaximumOutputs || ids.Distinct(StringComparer.Ordinal).Count()!=ids.Length || ids.Contains(source) || !silent || string.IsNullOrWhiteSpace(source))
             throw new InvalidOperationException("Sélectionnez une source distincte et de une à dix sorties.");
-        Stop();Lifecycle.BeginMany(source,ids,silent);stopping=false;
+        Stop();Lifecycle.BeginMany(source,ids,silent);Interlocked.Increment(ref sessionGeneration);stopping=false;
         Interlocked.Exchange(ref capturePackets,0);
-        lock(reports) {sourceId=source;captureFormat=null;captureSetupResult=null;sessionFailure=null;failureType=null;last.Clear();}
+        lock(reports) {routeDescription=directSource?"Default output plays directly; loopback copy to distinct second output":"Endpoint loopback; dedicated physically silent source required";sourceId=source;captureFormat=null;captureSetupResult=null;sessionFailure=null;failureType=null;last.Clear();}
         try
         {
             capture=captureFactory(source);
@@ -138,7 +141,7 @@ public sealed class AudioSession : IDisposable
         return JsonSerializer.Serialize(new {
             Product="DuoSound",Version=typeof(AudioSession).Assembly.GetName().Version?.ToString(),
             Windows=RuntimeInformation.OSDescription,Architecture=RuntimeInformation.OSArchitecture.ToString(),
-            Session=Lifecycle.Phase.ToString(),Routing="Endpoint loopback; dedicated physically silent source required",
+            Session=Lifecycle.Phase.ToString(),Routing=routeDescription,
             SourceConfigured=source is not null,CaptureFormat=format,
             CaptureSetupResult=setup is null?null:$"0x{setup:X8}",
             SessionFailureHResult=failed is null?null:$"0x{failed:X8}",FailureType=type,

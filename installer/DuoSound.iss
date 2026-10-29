@@ -1,4 +1,4 @@
-#define ProductVersion "0.2.0"
+#define ProductVersion "0.3.0"
 [Setup]
 AppId={{E7525680-B9AA-4A29-85DA-DA840AA0747C}
 AppName=DuoSound

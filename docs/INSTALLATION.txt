@@ -1,7 +1,7 @@
-DuoSound 0.2.0 — installation Windows
+DuoSound 0.3.0 — version de test Windows
 
-Fermez DuoSound, double-cliquez sur DuoSound-Setup.exe, puis suivez l’assistant. Les préférences existantes sont conservées lors de la mise à jour. L’application est autonome : aucun runtime ou outil de développement à installer. L’installateur est non signé ; Windows peut afficher SmartScreen. Ne désactivez pas les protections.
+Fermez DuoSound, double-cliquez sur DuoSound-Setup.exe puis suivez l’assistant. Les préférences sont conservées pendant la mise à jour. Aucun outil de développement ni runtime supplémentaire n’est nécessaire. L’installateur est non signé ; Windows peut afficher SmartScreen. Ne désactivez pas les protections.
 
-Cette version expérimentale nécessite une sortie source supplémentaire, distincte des casques et silencieuse physiquement. La lecture réelle sur deux casques Bluetooth n’a pas été vérifiée. Voir le guide et le rapport pour les limites.
+IMPORTANT : cette version n’est pas prête pour l’usage courant. La lecture sur deux casques Bluetooth n’est pas vérifiée. Le mode sans troisième sortie est expérimental et requiert un casque défini comme sortie Windows par défaut. Consultez le protocole et le rapport.
 
-Pour désinstaller : Paramètres Windows > Applications > DuoSound > Désinstaller.
+Désinstallation : Paramètres Windows > Applications > DuoSound > Désinstaller.

@@ -34,11 +34,11 @@ jobs:
         run: ./scripts/build.ps1
       - name: Install, open WPF, verify PE, uninstall
         run: ./scripts/test-install.ps1
-      - name: Download previous verified 0.1.1 installer
+      - name: Download previous verified 0.2.0 installer
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh run download 40746223473 --repo $env:GITHUB_REPOSITORY --name DuoSound-Windows-Installer --dir artifacts/previous
-      - name: Upgrade actual 0.1.1 to 0.2.0 and preserve preferences
+        run: gh run download 40884379683 --repo $env:GITHUB_REPOSITORY --name DuoSound-Windows-Installer --dir artifacts/previous
+      - name: Upgrade actual 0.2.0 to 0.3.0 and preserve preferences
         run: ./scripts/test-upgrade.ps1
       - uses: actions/upload-artifact@v4
         with:

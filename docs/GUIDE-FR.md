@@ -1,11 +1,9 @@
-# Utiliser DuoSound 0.2.0
+# Utiliser DuoSound 0.3.0 — version de test
 
-Cette version est expérimentale : le partage physique entre deux casques n’est pas encore validé. Il faut une sortie audio supplémentaire, distincte des casques et silencieuse physiquement.
+1. Connectez les deux casques dans Windows. Dans Paramètres → Son, choisissez l’un d’eux comme sortie par défaut.
+2. Ouvrez DuoSound et ajoutez les deux casques. Laissez coché le mode direct : Windows joue dans le casque par défaut et DuoSound copie son flux dans l’autre.
+3. Utilisez « Vérifier les deux casques » pour tester chacun seul, puis cliquez sur « Écouter ensemble » et lancez un film.
+4. Confirmez dans l’assistant ce que vous entendez. Si le casque 2 reste silencieux, inversez les casques et copiez le diagnostic après chaque essai.
+5. Cliquez sur « Arrêter le partage ». Le casque par défaut continue de recevoir le son normal de Windows.
 
-1. Connectez vos casques dans les réglages Bluetooth de Windows.
-2. Dans DuoSound, choisissez « Ajouter un casque » pour chaque sortie souhaitée, de une à dix.
-3. Ouvrez « Source audio » : choisissez une sortie Windows distincte, sur laquelle votre film joue, et confirmez que son haut-parleur est physiquement silencieux. S’il n’y a pas une telle sortie, cette version ne convient pas à votre configuration.
-4. Cliquez sur « Écouter ensemble ». Réglez chaque volume. Si un casque pose problème, arrêtez le partage et utilisez son bouton « Tester » ; confirmez seulement si vous entendez le signal.
-5. Cliquez sur « Arrêter le partage ». Fermez DuoSound depuis son menu de notification pour quitter complètement.
-
-Le réglage de décalage est progressif et ne mesure pas le retard acoustique. La capacité Bluetooth dépend du PC et des appareils ; dix cartes dans l’application ne garantissent pas dix casques connectés.
+Le volume et le délai du casque direct dépendent de Windows ou du casque ; DuoSound ajuste le volume et le décalage de la copie uniquement. Une application dirigée directement vers le second casque peut ne pas être partagée ou produire un doublon. Ce mode et la lecture Bluetooth réelle ne sont pas encore vérifiés. L’autre mode proposé utilise une troisième sortie distincte physiquement silencieuse. Aucun son n’est enregistré.

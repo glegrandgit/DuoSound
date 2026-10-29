@@ -1,25 +1,32 @@
-# DuoSound 0.2.0
+# DuoSound 0.3.0 — version de test
 
-**Le son se partage.** Application Windows 11 native, gratuite et locale, sans compte ni télémétrie. Licence MIT.
+**Deux casques. Un même son.** Application Windows 11 gratuite et locale.
 
-**État : NOT READY pour un usage courant.** Le silence du deuxième casque observé sur le matériel n’a pas encore de cause établie et n’a pas été vérifié sur deux casques physiques avec cette version. Une troisième sortie distincte reste nécessaire comme source de capture : cette restriction fondamentale n’est pas résolue. Les tests simulés et l’installation ne prouvent pas la lecture Bluetooth. [Rapport 0.2.0](docs/RAPPORT-0.2.0.md).
+> **Important : cette version n’est pas prête pour un usage courant.** La cause du deuxième casque silencieux n’est pas établie et la lecture simultanée sur deux casques Bluetooth réels n’a pas été vérifiée. Le nouveau mode direct est expérimental et n’a pas encore été essayé sur les casques réels : il utilise un casque comme sortie par défaut Windows et envoie une copie à l’autre. Un ancien mode utilisant une troisième sortie reste disponible.
 
-## Installer et mettre à jour
+## Télécharger l’installateur Windows
 
-Téléchargez l’artefact `DuoSound-Windows-Installer` du workflow Windows, puis transférez `DuoSound-Setup.exe` sur le PC. Fermez DuoSound et double-cliquez sur le nouvel installateur ; suivez l’assistant. Le runtime est inclus et les préférences de la version précédente sont conservées pendant la mise à jour. Démarrez ensuite DuoSound depuis le menu Démarrer. Désinstallation : Paramètres Windows → Applications → DuoSound → Désinstaller.
+1. Ouvrez [la page de la version 0.3.0 de test](https://github.com/mrlegrandg-debug/DuoSound/releases/tag/v0.3.0-preview).
+2. Si GitHub vous le demande, connectez-vous avec un compte autorisé à accéder à ce dépôt **privé**.
+3. Sous **Assets**, cliquez sur **DuoSound-Setup.exe**. Vous pouvez aussi [télécharger directement DuoSound-Setup.exe](https://github.com/mrlegrandg-debug/DuoSound/releases/download/v0.3.0-preview/DuoSound-Setup.exe).
+4. Transférez le fichier sur le PC Windows, fermez une ancienne version de DuoSound, puis double-cliquez sur le fichier et suivez l’assistant. Aucun outil de développement ni installation de .NET n’est nécessaire.
 
-L’installateur n’est pas signé : Windows peut afficher un avertissement SmartScreen. Vérifiez sa provenance et sa somme SHA256 ; ne désactivez pas les protections. Les builds autonomes x64 et ARM64 sont produits séparément et réunis dans l’installateur. ARM64 physique reste à vérifier.
+Les préférences sont conservées lors de la mise à jour. L’installateur est non signé : Windows peut afficher SmartScreen. Vérifiez la provenance et l’empreinte SHA256 publiée avec la version ; ne désactivez pas les protections. Pour désinstaller : Paramètres Windows → Applications → DuoSound → Désinstaller.
 
-## Utilisation et limite impérative
+Si la page ne s’ouvre pas, vérifiez que le compte GitHub possède l’accès au dépôt. Le dépôt étant privé, les liens ne sont pas publics. En alternative, dans l’onglet **Actions**, ouvrez l’exécution Windows réussie correspondant à 0.3.0 et téléchargez l’artefact **DuoSound-Windows-Installer** ; les artefacts Actions expirent après 30 jours.
 
-Connectez les casques dans Windows, ajoutez de une à dix sorties et réglez leurs volumes. Dans « Source audio », sélectionnez une sortie Windows active **distincte de tous les casques** et assurez-vous que son haut-parleur est silencieux physiquement. La source doit recevoir le son des applications : un son envoyé explicitement ailleurs ne sera pas capturé. Confirmez la condition avant « Écouter ensemble ». DuoSound ne modifie pas la sortie par défaut et n’installe aucun pilote. Arrêtez le partage avant de changer la source. [Guide](docs/GUIDE-FR.md) · [Dépannage](docs/DEPANNAGE.md).
+## Essayer les deux casques
 
-Une source réellement silencieuse distincte peut ne pas être disponible ; le Surface avec uniquement ses haut-parleurs et deux casques n’est pas validé. La correction de dérive et le réglage de délai n’assurent pas une synchronisation acoustique parfaite. Le délai évolue progressivement. Dix sorties logicielles ne garantissent pas dix connexions Bluetooth simultanées.
+1. Connectez les deux casques à Windows et ajoutez leurs sorties dans DuoSound.
+2. Cliquez sur **Vérifier les deux casques**, puis testez chaque casque seul à un volume confortable.
+3. Dans les paramètres audio Windows, choisissez l’un des deux casques comme **sortie par défaut**. Laissez activé le mode direct de DuoSound : Windows joue sur ce casque et DuoSound envoie une copie au second. Réglez le volume du casque direct dans Windows ou sur le casque. Ce mode est expérimental.
+4. Cliquez sur **Écouter ensemble**, lancez le film et répondez aux questions de l’assistant. Un démarrage de flux et des trames soumises ne démontrent pas qu’un son est entendu.
+5. En cas de problème, cliquez sur **Copier le diagnostic et mes réponses** et transmettez le texte à la personne qui vous aide. Aucun son n’est enregistré. Si le casque 2 est muet, refaites l’essai en inversant les casques.
 
-## Diagnostic et confidentialité
+L’assistant propose un chronomètre de 30 minutes et un de deux heures. La durée écoulée ne prouve pas la qualité ou la stabilité acoustique : il faut encore indiquer ce que vous entendez. [Protocole complet](docs/VALIDATION-0.3.0.md) · [Dépannage](docs/DEPANNAGE.md).
 
-Le diagnostic peut être copié dans l’application ; il contient des étiquettes anonymisées, les états, erreurs et compteurs, sans échantillon audio. Un test individuel émet un signal puis demande si vous l’avez entendu. Une écriture acceptée par Windows ne prouve pas que le son a été entendu. Les échantillons sont en mémoire volatile uniquement.
+## Ce qui reste à vérifier
 
-## Développement
+Le mode direct capture la sortie Windows par défaut et ne reproduit la copie que sur l’autre casque. Une application configurée pour jouer directement sur ce second casque peut toutefois y produire un son doublé ou échapper au partage. La capture Windows par processus a été activée dans une expérience séparée, mais n’est pas intégrée au partage. Le retard Bluetooth réel n’est pas mesuré et aucune synchronisation parfaite n’est garantie. La capacité du Surface et le problème du deuxième casque restent à tester physiquement.
 
-Le workflow `.github/workflows/windows-release.yml` lance les tests, l’expérience isolée de capture par processus, les builds autonomes et l’installateur Inno Setup, puis vérifie l’installation, le démarrage WPF, la désinstallation et la migration depuis 0.1.1. L’expérience de capture par processus n’est **pas** utilisée par l’application. [Architecture](docs/ARCHITECTURE.md) · [Historique de l’investigation du slot 2](docs/CORRECTION-SORTIE-2.md) · [Notes de version](CHANGELOG.md).
+Le code, les tests, les limitations, les fichiers d’installation et la documentation sont dans ce dépôt. [Architecture](docs/ARCHITECTURE.md) · [Notes de version](CHANGELOG.md) · [Rapport 0.3.0](docs/RAPPORT-0.3.0.md).

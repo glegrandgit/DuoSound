@@ -1,3 +1,7 @@
+# Architecture 0.3.0
+
+Le mode direct expérimental capte la sortie Windows par défaut lorsqu’elle est l’un des deux casques sélectionnés. Windows y joue le son original ; DuoSound crée un seul client de rendu pour copier ce son vers l’autre casque, sans rejouer sur le casque direct. Le volume du casque direct est géré par Windows ou par le casque. Aucun réglage système n’est modifié. Une application envoyant directement son audio au second casque peut provoquer un doublon ou ne pas être capturée. Toute écoute réelle et absence de doublon restent à vérifier. Le mode alternatif à deux clients et troisième source reste décrit ci-dessous. Voir le [rapport 0.3.0](RAPPORT-0.3.0.md).
+
 # Architecture 0.2.0
 
 WPF / .NET 10, capture WASAPI loopback de la sortie source et graphe borné de 1 à 10 sorties. Chaque destination possède un tampon, un adaptateur de fréquence et correction de dérive, son gain, un worker et un client de rendu propres. La capture distribue chaque bloc aux tampons indépendants : aucune file commune destructrice. Une erreur d’une destination peut laisser fonctionner les autres. Les tampons sont bornés ; la dérive est estimée à partir de leur occupation, pas du son acoustique.

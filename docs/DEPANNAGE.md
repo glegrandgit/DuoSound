@@ -1,10 +1,11 @@
-# Dépannage 0.2.0
+# Dépannage DuoSound 0.3.0
 
-- **Un casque est absent :** reconnectez-le dans les paramètres Bluetooth Windows ; vérifiez qu’une sortie audio active existe. DuoSound ne gère pas l’appairage.
-- **Un casque ne produit aucun son :** arrêtez le partage, lancez son test individuel et indiquez si vous entendez le signal. Vérifiez son volume et sa connexion. Copiez ensuite le diagnostic. La cause historique du silence du deuxième casque reste inconnue ; aucun correctif physique n’est affirmé.
-- **Impossible de démarrer :** choisissez une source active distincte de toutes les sorties, vérifiez qu’elle reçoit l’audio et que son haut-parleur est physiquement silencieux, puis confirmez. Sans cette source supplémentaire, le routage de cette version ne peut pas démarrer.
-- **Son décalé :** adaptez progressivement le délai de la sortie concernée. Les retards Bluetooth et acoustiques ne sont pas mesurés automatiquement.
-- **Déconnexion ou changement de sortie par défaut :** vérifiez la sélection puis relancez. Une sortie défaillante peut être retirée sans arrêter les autres ; la perte de la source interrompt la capture.
-- **Contenu protégé ou mode exclusif :** certains contenus ne sont pas accessibles par le loopback Windows.
+- **Impossible de démarrer en mode direct :** dans les paramètres Son Windows, sélectionnez comme sortie par défaut l’un des deux casques affichés dans DuoSound. Connectez et sélectionnez deux sorties actives et distinctes.
+- **Un casque est absent :** reconnectez-le dans les paramètres Bluetooth Windows et vérifiez qu’une sortie audio active existe. DuoSound ne gère pas l’appairage.
+- **Un casque est silencieux :** arrêtez le partage ; dans « Vérifier les deux casques », écoutez chaque signal individuel à un niveau confortable. Répondez, lancez un essai partagé, copiez le diagnostic ; inversez ensuite les casques et recommencez. La cause historique du silence du deuxième casque reste inconnue.
+- **Son doublé :** vérifiez que le film utilise la sortie Windows par défaut et qu’il n’est pas configuré pour jouer directement sur le second casque. Le mode direct n’a pas encore été testé dans toutes les configurations.
+- **Son décalé :** adaptez progressivement le délai de la copie. Le retard acoustique Bluetooth n’est pas mesuré et celui du casque direct n’est pas modifié par DuoSound.
+- **Déconnexion ou changement de sortie par défaut :** le partage s’arrête. Vérifiez les connexions et relancez-le.
+- **Mode avec troisième source :** sélectionnez une sortie distincte des deux casques, jouez-y le film et rendez son haut-parleur silencieux physiquement. La sourdine Windows peut couper également la capture.
 
-Le rapport copié ne contient pas d’audio ni les identifiants bruts des casques. Les compteurs indiquent des opérations logicielles, pas une preuve de son entendu.
+Certains contenus protégés ou exclusifs peuvent ne pas être accessibles. Le rapport ne contient pas d’audio ni les identifiants bruts des appareils. Un compteur logiciel ne prouve pas qu’un son est entendu.
